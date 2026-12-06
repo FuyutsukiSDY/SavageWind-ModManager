@@ -29,3 +29,9 @@ Launcher.cs、Manager.xaml、Online.cs 是界面与在线检查，Setup.cs 是�
 ### 模组目录和删除
 
 v1.1 起，ZIP 和 BNP 都从游戏根目录的 `mods` 导入与读取。首次启动会迁移旧版管理器 `ModManager/Library` 中可识别的模组。显式配置的外部共享库会保留原件。同名冲突会停止迁移，不覆盖文件。模组页中已停用的项目可点击「删除」，确认后移入 `ModManager/RemovedMods`；如需恢复，把其中对应的模组目录或 BNP 文件移回 `mods` 即可。已启用的模组请先取消勾选并应用。
+
+### v1.2 · SWMM+WIIU
+
+「导入 SWMM / Wii U」支持多选。SWMM 会识别输入，将可转换的 Wii U 资源转换为 Switch 包并放入独立的「SWMM+WIIU」栏；勾选并应用后生效。也可把文件拖入模组页。普通 ZIP 中的 extracted 及已有 BNP 继续使用原有流程，Wii U BNP 请使用 SWMM 按钮。支持 SWMM 导入器列出的压缩包和单资源格式，例如 ZIP、7z、RAR、tar、BFRES、SARC、BYML 和 MSBT。资源能否使用取决于内容和 SWMM 的转换能力。Wii U 专用着色器不能保证兼容；SWMM 整合包仅导入启用项，遇到不能保持的选项会停止。停用并应用可还原。
+
+在线安装器现在先校验和解包，通知旧管理器正常退出后才替换文件。旧窗口关闭后安装继续在后台进行，完成后打开新版。v1.0 / v1.1 用户可直接在线更新到 v1.2。

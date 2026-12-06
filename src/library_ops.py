@@ -6,7 +6,7 @@ def guard(p):
     if p.is_symlink() or (p.exists() and p.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         raise ValueError('遇到链接，已停止：'+str(p))
 def managed(p):
-    return (p.is_file() and p.suffix.lower()=='.bnp') or (p.is_dir() and (p/'extracted').is_dir())
+    return (p.is_file() and p.suffix.lower()=='.bnp') or (p.is_dir() and ((p/'extracted').is_dir() or (p.name.endswith('.swmm') and (p/'swmm-package.json').is_file())))
 def library(home):
     root=home.parent; dest=root/'mods'; old=home/'Library'; link=home/'library.txt'
     for p in (home,dest,old,link):guard(p)

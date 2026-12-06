@@ -1,9 +1,9 @@
 from pathlib import Path
 import json, os, subprocess, _winapi
 
-def merge(home,game,old,sources,selected,work):
+def merge(home,game,old,sources,selected,work,native=False):
     from optional_bnp_set import match_profile
-    matched=match_profile(home,game,old,sources,selected)
+    matched=None if native else match_profile(home,game,old,sources,selected)
     if matched is not None:return matched
     tree={}
     for k in set(old['live']) | set(sources):
@@ -26,25 +26,19 @@ def merge(home,game,old,sources,selected,work):
     for n in ('romfs','aoc1'):project(game/'extracted'/n,dump/n,tree.get(n,{}))
     for name in selected:
         if Path(name).name!=name:raise ValueError('无效文件名')
-    direct=work/'parameter-output'
-    proc=subprocess.run([home/'SWMM/deepmerge.exe',dump,direct,*[(__import__('pathlib').Path(__import__('os').environ.get('SW_CUSTOM_LIBRARY',str(game/'mods'))))/name for name in selected]],capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
-    if proc.returncode==0:
-        return {'extracted/'+p.relative_to(direct).as_posix():p for p in direct.rglob('*') if p.is_file()}
-    if proc.returncode!=10:
-        raise ValueError('参数合并失败：'+proc.stderr.decode('utf8','replace')[-900:])
-    exe=work/'swmm.exe'
-    os.link(home/'SWMM/swmm.exe',exe)
-    config=work/'config';config.mkdir()
-    settings=(home/'SWMM/settings.yml').read_text('utf8')
-    for k,v in {'DATA':work/'data','ROOT':dump,'CONTENT':dump/'romfs','DLC':dump/'aoc1','OUT':work/'overlay','EXE':game/'savagewind.exe'}.items():
-        settings=settings.replace('@'+k+'@',json.dumps(str(v),ensure_ascii=False))
-    (config/'settings.yml').write_text(settings,'utf8')
-    def run(*args):
-        p=subprocess.run([exe,'--portable',*args],cwd=work,input=b'',stdout=subprocess.PIPE,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW)
-        if p.returncode:raise ValueError('SWMM 合并失败：'+p.stdout.decode('utf8','replace')[-1800:])
+    if not native:
+        direct=work/'parameter-output'
+        proc=subprocess.run([home/'SWMM/deepmerge.exe',dump,direct,*[(__import__('pathlib').Path(__import__('os').environ.get('SW_CUSTOM_LIBRARY',str(game/'mods'))))/name for name in selected]],capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+        if proc.returncode==0:
+            return {'extracted/'+p.relative_to(direct).as_posix():p for p in direct.rglob('*') if p.is_file()}
+        if proc.returncode!=10:
+            raise ValueError('参数合并失败：'+proc.stderr.decode('utf8','replace')[-900:])
+    from swmm_mod import runner,normalized
+    run=runner(home,game,dump,work)
+    lib=Path(os.environ.get('SW_CUSTOM_LIBRARY',str(game/'mods')))
     for name in selected:
         if Path(name).name!=name:raise ValueError('无效文件名')
-        run('install',(__import__('pathlib').Path(__import__('os').environ.get('SW_CUSTOM_LIBRARY',str(game/'mods'))))/name)
+        for p in (normalized(lib/name) if native else [lib/name]):run('install',p)
     run('remerge')
     merged=work/'data/profiles/Default/merged'
     output={}

@@ -67,7 +67,11 @@ def apply(names):
   apply_in(names,Path(scratch))
 def apply_in(names,scratch):
  recover();old=read(state); sources={};live={}
+ swmm=[]
  for n in names:
+  if Path(n).name==n and n.endswith(".swmm") and (mods/n/"swmm-package.json").is_file():
+   if (mods/n).is_symlink() or (mods/n).is_junction():raise ValueError("模组库中存在链接")
+   swmm.append(n);continue
   if n.lower().endswith(".bnp") and (mods/n).is_file():continue
   if n not in [p.name for p in mods.iterdir() if p.is_dir()]:raise ValueError('无效模组 '+n)
   d=mods/n
@@ -90,6 +94,11 @@ def apply_in(names,scratch):
    path(game,k)
    sources[k]=p
    live[k]=digest(p)
+ if swmm:
+  from bridge import merge
+  stage=scratch/'swmm-selected';stage.mkdir()
+  for k,p in merge(home,game,old,sources,swmm,stage,native=True).items():
+   path(game,k);sources[k]=p;live[k]=digest(p)
  note=''
  if 'version 0.7.' in (game/'sw-manifest.txt').read_text('utf-8-sig')[:256]:
   from autodll import integrate

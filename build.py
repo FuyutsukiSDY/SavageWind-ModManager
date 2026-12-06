@@ -21,7 +21,7 @@ def compile(name,refs,paths):
 with zipfile.ZipFile(deps) as dep:
  (out/'Linkle.ico').write_bytes(dep.read('ModManager/Linkle.ico'))
  compile('模组管理器.exe',['/r:System.Xaml.dll','/r:System.Web.Extensions.dll',*['/r:'+str(net/'WPF'/(n+'.dll')) for n in ('PresentationCore','PresentationFramework','WindowsBase','WindowsFormsIntegration')]],[src/'Launcher.cs',src/'Online.cs',out/'OnlineRelease.cs'])
- owned={n:'ModManager/'+n for n in ['Launcher.cs','Manager.xaml','fields.txt','bridge.py','engine.py','autodll.py','dll-catalog.json','import_mod.py','library_ops.py','optional_bnp_set.py']}
+ owned={n:'ModManager/'+n for n in ['Launcher.cs','Manager.xaml','fields.txt','bridge.py','engine.py','autodll.py','dll-catalog.json','import_mod.py','library_ops.py','swmm_mod.py','optional_bnp_set.py']}
  owned.update({'bridge-editor.js':'ModManager/SaveEditor/bridge-editor.js','deepmerge.py':'ModManager/SWMM/deepmerge.py'})
  with zipfile.ZipFile(out/'bundle.zip','w',8,compresslevel=3) as z:
   for name in dep.namelist():

@@ -37,8 +37,8 @@ partial class Manager {
  label.Text="下载完成　100%　·　安装包校验通过";log.Text+="\n正在覆盖安装管理器，完成后将自动重启。";bar.Maximum=100;bar.Value=0;label.Text="正在准备安装…";
  var psi=new ProcessStartInfo(installer,"--online "+Quote(root)+" "+Process.GetCurrentProcess().Id){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,WorkingDirectory=folder};
  using(var worker=Process.Start(psi)){string line;while((line=await worker.StandardOutput.ReadLineAsync())!=null){
- if(line.StartsWith("P ")){int n=int.Parse(line.Substring(2));bar.Value=n;label.Text=(n<=65?"正在校验并解包":"正在覆盖管理器文件")+"　"+n+"%";}
- else if(line=="RESTART"){label.Text="正在替换主程序并重启…";await Task.Delay(250);onlineHandoff=true;win.Close();return;}
+ if(line.StartsWith("P ")){int n=int.Parse(line.Substring(2));bar.Value=n;label.Text=(n<=65?"正在校验并解包":"正在准备替换文件")+"　"+n+"%";}
+ else if(line=="RESTART"){label.Text="即将退出，安装完成后会自动重启…";await Task.Delay(250);onlineHandoff=true;win.Close();return;}
  else if(line.StartsWith("FAIL "))throw new IOException(Encoding.UTF8.GetString(Convert.FromBase64String(line.Substring(5))));
  }throw new IOException("安装进程意外结束。");}
  }catch(Exception e){log.Text+="\n"+(e is WebException?"GitHub 连接或传输失败。":"管理器更新未完成。")+" "+e.Message;}finally{panel.Visibility=Visibility.Collapsed;busy=false;win.IsEnabled=true;}}

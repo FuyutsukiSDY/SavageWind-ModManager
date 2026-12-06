@@ -16,7 +16,7 @@ partial class Manager {
  static string root=AppDomain.CurrentDomain.BaseDirectory, home=System.IO.Path.Combine(root,"ModManager"),mods=System.IO.Path.Combine(root,"mods");
  static Window win; static StackPanel list; static TextBlock status; static Button apply,open,refresh; static bool busy,loading; static string[] current;
  static T Find<T>(string name) where T:class {return win.FindName(name) as T;}
- static string[] Selected(){return list.Children.OfType<DockPanel>().SelectMany(row=>row.Children.OfType<CheckBox>()).Where(c=>c.IsChecked==true).Select(c=>(string)c.Content).ToArray();}
+ static string[] Selected(){return list.Children.OfType<DockPanel>().SelectMany(row=>row.Children.OfType<CheckBox>()).Where(c=>c.IsChecked==true).Select(c=>(string)c.Tag).ToArray();}
  static bool Pending(){return File.Exists(System.IO.Path.Combine(home,"pending.json"));}
  static void Update(){
   if(loading || busy) return;
@@ -47,9 +47,9 @@ partial class Manager {
  }
  static void AddGroup(string title,IEnumerable<string> files){
  list.Children.Add(new TextBlock{Text=title,Margin=new Thickness(0,6,0,8),FontWeight=FontWeights.SemiBold});
- foreach(var file in files.OrderBy(v=>v)){var n=System.IO.Path.GetFileName(file);var c=new CheckBox{Content=n,IsChecked=current.Contains(n)};c.Checked+=(a,b)=>Update();c.Unchecked+=(a,b)=>Update();var row=new DockPanel();var del=new Button{Content="删除",Margin=new Thickness(6,2,2,2),Padding=new Thickness(10,2,10,2),IsEnabled=!current.Contains(n,StringComparer.OrdinalIgnoreCase),ToolTip="停用并应用后，可从模组库移除"};DockPanel.SetDock(del,Dock.Right);row.Children.Add(del);row.Children.Add(c);del.Click+=(a,b)=>Guard(()=>{Idle();if(Pending()||apply.IsEnabled)throw new Exception("请先应用或刷新当前选择。");if(!Confirm("从模组库删除「"+n+"」？可在 ModManager/RemovedMods 找回。"))return;LibraryOp("remove "+Quote(n));Load();});list.Children.Add(row);}
+ foreach(var file in files.OrderBy(v=>v)){var n=System.IO.Path.GetFileName(file);var c=new CheckBox{Content=n,Tag=n,IsChecked=current.Contains(n)};if(title=="SWMM+WIIU"){c.Content=n.Substring(0,n.Length-5);try{var meta=new JavaScriptSerializer().Deserialize<D>(File.ReadAllText(P.Combine(file,"swmm-package.json")));if((bool)meta["wiiu"])c.Content=(string)c.Content+"  ·  Wii U → Switch";}catch{c.ToolTip="请检查 SWMM 模组清单";}};c.Checked+=(a,b)=>Update();c.Unchecked+=(a,b)=>Update();var row=new DockPanel();var del=new Button{Content="删除",Margin=new Thickness(6,2,2,2),Padding=new Thickness(10,2,10,2),IsEnabled=!current.Contains(n,StringComparer.OrdinalIgnoreCase),ToolTip="停用并应用后，可从模组库移除"};DockPanel.SetDock(del,Dock.Right);row.Children.Add(del);row.Children.Add(c);del.Click+=(a,b)=>Guard(()=>{Idle();if(Pending()||apply.IsEnabled)throw new Exception("请先应用或刷新当前选择。");if(!Confirm("从模组库删除「"+n+"」？可在 ModManager/RemovedMods 找回。"))return;LibraryOp("remove "+Quote(n));Load();});list.Children.Add(row);}
  }
- static void Load(){var s=new JavaScriptSerializer(){MaxJsonLength=int.MaxValue}.Deserialize<Dictionary<string,object>>(File.ReadAllText(System.IO.Path.Combine(home,"state.json")));current=((System.Collections.IEnumerable)s["names"]).Cast<string>().ToArray();loading=true;list.Children.Clear();AddGroup("普通模组", Directory.GetDirectories(mods).Where(v=>Directory.Exists(P.Combine(v,"extracted"))));AddGroup("BNP 模组", Directory.GetFiles(mods,"*.bnp"));loading=false;Update();}
+ static void Load(){var s=new JavaScriptSerializer(){MaxJsonLength=int.MaxValue}.Deserialize<Dictionary<string,object>>(File.ReadAllText(System.IO.Path.Combine(home,"state.json")));current=((System.Collections.IEnumerable)s["names"]).Cast<string>().ToArray();loading=true;list.Children.Clear();AddGroup("普通模组", Directory.GetDirectories(mods).Where(v=>Directory.Exists(P.Combine(v,"extracted"))));AddGroup("BNP 模组", Directory.GetFiles(mods,"*.bnp"));AddGroup("SWMM+WIIU",Directory.GetDirectories(mods,"*.swmm").Where(v=>File.Exists(P.Combine(v,"swmm-package.json"))));loading=false;Update();}
  static async void Switch(object sender,RoutedEventArgs args){string names=string.Join(" ",Selected().Select(n=>"\""+n+"\""));busy=true;win.IsEnabled=false;list.IsEnabled=refresh.IsEnabled=apply.IsEnabled=open.IsEnabled=false;status.ToolTip=null;status.Text="正在校验并切换…";try{var info=new ProcessStartInfo(System.IO.Path.Combine(home,"python","python.exe"),"\""+System.IO.Path.Combine(home,"engine.py")+"\" "+names){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=home};using(var p=Process.Start(info)){await Task.Run(()=>p.WaitForExit());if(p.ExitCode!=0)throw new Exception(File.ReadAllText(System.IO.Path.Combine(home,"error.txt")));}}catch(Exception e){MessageBox.Show(win,e.Message,"切换未完成");}finally{busy=false;win.IsEnabled=true;list.IsEnabled=open.IsEnabled=refresh.IsEnabled=true;Load();}}
  
  static string ini, build;
@@ -489,14 +489,15 @@ try {
  if(p.ExitCode!=0)throw new Exception("程序异常退出，请检查 "+P.Combine(root,"savagewind.log"));}
  Settings();}catch(Exception e){MessageBox.Show(e.Message);}finally{busy=false;win.IsEnabled=true;win.WindowState=WindowState.Normal;win.Activate();if(VersionOf(root)!=build){MessageBox.Show("版本已变化，请重新打开管理器。");win.Close();}else Guard(()=>Page(active));}}
  static void LibraryOp(string args){var si=new ProcessStartInfo(P.Combine(home,"python","python.exe"),Quote(P.Combine(home,"library_ops.py"))+" "+args){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=home};using(var proc=Process.Start(si)){proc.WaitForExit();if(proc.ExitCode!=0)throw new Exception(File.ReadAllText(P.Combine(home,"library-error.txt")));}}
- static async void Import(){
+ static async void Import(bool swmm,string[] dropped=null){
  try{Idle();if(apply.IsEnabled)throw new Exception("请先应用或刷新当前选择。");
- var dlg=new Microsoft.Win32.OpenFileDialog{Filter="模组包|*.zip;*.bnp"};
- if(dlg.ShowDialog()!=true)return;
+ var dlg=new Microsoft.Win32.OpenFileDialog{Filter=swmm?"SWMM / Wii U 模组|*.zip;*.7z;*.rar;*.tar;*.gz;*.tgz;*.bz2;*.tbz2;*.xz;*.txz;*.zst;*.lzma;*.cab;*.iso;*.bnp;*.txt;*.json;*.pack;*.sarc;*.ssarc;*.bactorpack;*.sbactorpack;*.bfres;*.sbfres;*.blarc;*.sblarc;*.byml;*.sbyml;*.bgdata;*.bgsvdata;*.bxml;*.sbxml;*.baslist;*.bmodellist;*.bphysics;*.bgparamlist;*.bdrop;*.bshop;*.brecipe;*.bitemico;*.sbitemico;*.bntx;*.bfstm;*.bfwav;*.bars;*.bfsar;*.msbt;*.smubin;*.mubin;*.hkrb;*.hkcl;*.hksc;*.hkrg;*.bfevfl;*.sbfevfl;*.bfsha;*.sbfsha;*.bfarc;*.sbfarc;*.bflim;*.bflyt;*.bflan;*.evfl;*.bcamanim;*.beventpack;*.sbeventpack;*.bstftex;*.sstats;*.stats;*.bmscdef;*.bmscinfo;*.sbquestpack;*.bquestpack;*.sbmapopen;*.sbreviewtex;*.bfotf;*.bfttf;*.bffnt;*.mp4;*.swmmpack":"模组包|*.zip;*.bnp"};
+ if(dropped==null){dlg.Multiselect=true;if(dlg.ShowDialog()!=true)return;dropped=dlg.FileNames;}
  busy=true;win.IsEnabled=false;status.Text="正在导入并检查…";
- var si=new ProcessStartInfo(P.Combine(home,"python","python.exe"),"\""+P.Combine(home,"import_mod.py")+"\" \""+dlg.FileName+"\""){WorkingDirectory=home,UseShellExecute=false,CreateNoWindow=true};
- using(var p=Process.Start(si)){await Task.Run(()=>p.WaitForExit());if(p.ExitCode!=0)throw new Exception(File.ReadAllText(P.Combine(home,"import-error.txt")));}
- MessageBox.Show("已导入。勾选后点击「应用模组」。");}
+ int count=0;foreach(var file in dropped){if(!File.Exists(file))throw new Exception("请选择模组文件。");status.Text="正在导入 "+P.GetFileName(file);
+ var si=new ProcessStartInfo(P.Combine(home,"python","python.exe"),"\""+P.Combine(home,"import_mod.py")+"\" \""+file+"\""+(swmm?" --swmm":"")){WorkingDirectory=home,UseShellExecute=false,CreateNoWindow=true};
+ using(var p=Process.Start(si)){await Task.Run(()=>p.WaitForExit());if(p.ExitCode!=0)throw new Exception("本次已导入 "+count+" 个。"+P.GetFileName(file)+"："+File.ReadAllText(P.Combine(home,"import-error.txt")));}count++;}
+ MessageBox.Show("已导入 "+count+" 个模组。勾选后点击「应用模组」。");}
  catch(Exception e){MessageBox.Show(e.Message);}finally{if(busy){busy=false;win.IsEnabled=true;Guard(Load);}}}
  [STAThread]static int Main(string[] args){try{
  bool test=args.Length>0&&args[0]=="--check";root=root.TrimEnd('\\');build=VersionOf(root);
@@ -524,7 +525,7 @@ try {
  testing=test;Init();ButtonAction("UndoSettings",()=>{if(Confirm("撤销所有设置页尚未保存的更改？"))Settings();});
  ButtonAction("Refresh",Load);ButtonAction("Open",()=>Process.Start("explorer.exe","\""+mods+"\""));
  ButtonAction("Save",()=>{Save();MessageBox.Show(win,"设置已保存。");});
- ButtonAction("Play",()=>External(true));ButtonAction("Advanced",()=>NativePane());ButtonAction("Import",Import);
+ ButtonAction("Play",()=>External(true));ButtonAction("Advanced",()=>NativePane());ButtonAction("Import",()=>Import(false));ButtonAction("ImportSWMM",()=>Import(true));var collection=Find<DockPanel>("Collection");collection.AllowDrop=true;collection.Drop+=(a,e)=>{var paths=e.Data.GetData(DataFormats.FileDrop) as string[];if(paths!=null&&paths.Length>0){e.Handled=true;Import(false,paths);}};
  if(modern){Find<Button>("ReapplyDLL").Visibility=Visibility.Visible;ButtonAction("ReapplyDLL",()=>{Idle();if(Pending()||current.Length==0||!new HashSet<string>(current).SetEquals(Selected()))throw new Exception("请先应用选中的模组。");if(Confirm("重新校验并适配当前模组的 DLL？未验证的候选不会用于游戏。"))Switch(null,null);});}
 
  ButtonAction("Apply",()=>{Idle();Switch(null,null);});

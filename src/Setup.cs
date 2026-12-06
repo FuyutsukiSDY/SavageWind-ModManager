@@ -50,8 +50,8 @@ class Setup:Form {
  if(f=="library.txt"&&v.StartsWith("0.7."))continue;
  names.Add(n);File.WriteAllText(Path.Combine(stage,n),f=="state.json"?"{\"names\":[],\"original\":{},\"live\":{}}":"mods");}
  names.Remove(manager);names.Add(manager);
+ if(beforeManager!=null)beforeManager();
  foreach(string n in names){
- if(n==manager && beforeManager!=null)beforeManager();
  string dst=Path.Combine(root,n),src=Path.Combine(stage,n),old=Path.Combine(bak,n);
  Directory.CreateDirectory(Path.GetDirectoryName(dst));
  if(File.Exists(dst)){
