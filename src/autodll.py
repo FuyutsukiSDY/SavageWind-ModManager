@@ -5,6 +5,34 @@ key='extracted/swgame.dll'
 recipes={
 '4c28f812ba147c':'budget','eb805ae6645354':'slots','19fa5dc57d56dd':'both'}
 def sha(b):return hashlib.sha256(b).hexdigest()
+import re,struct
+# Only immediate operands may vary. Restore them and verify the entire image.
+fields=(
+ ('488d8f6c02000031d2bd','41b8040000004c89460848895610',(100,),(200,)),
+ ('48894640b9','ba00002801',(0xf00000,),(0x1800000,)),
+ ('4889489048b9','48894898488b86e8000000',(0x300000,0x100000),(0x600000,0x200000)))
+def decode(blob):
+ data=bytearray(blob);values=[];sites=[]
+ for left,right,low,high in fields:
+  if len(blob)==221968896 and low==(0xf00000,):
+   left,right='48c706','48894640488d83e074b3ff'
+  pat=re.escape(bytes.fromhex(left))+b'.'*(4*len(low))+re.escape(bytes.fromhex(right))
+  hits=re.finditer(pat,blob,re.S);m=next(hits,None)
+  if not m or next(hits,None):raise ValueError('容量字段无法唯一定位')
+  pos=m.start()+len(left)//2
+  for lo,hi in zip(low,high):
+   val=struct.unpack_from('<I',blob,pos)[0]
+   if not lo<=val<=hi or (lo>100 and val%65536):raise ValueError('容量超出支持范围')
+   sites.append(pos);values.append(val);struct.pack_into('<I',data,pos,lo);pos+=4
+ if not 0<sites[2]-sites[1]<1200:raise ValueError('资源字段布局不符')
+ return sha(data),values,sites
+def transplant(blob,values):
+ baseline,_,sites=decode(blob)
+ if baseline!=sha(blob):raise ValueError('目标已含容量改动')
+ out=bytearray(blob)
+ for pos,val in zip(sites,values):struct.pack_into('<I',out,pos,val)
+ if decode(out)!=(baseline,values,sites):raise ValueError('容量迁移校验失败')
+ return out
 def port(blob,recipe):
  data=bytearray(blob)
  def edit(pattern,start,old,new):
@@ -24,6 +52,7 @@ def port(blob,recipe):
 def integrate(home,game,old,sources,live,scratch):
  catalog=json.loads((home/'dll-catalog.json').read_text('utf8'))
  requested=live.get(key)
+ source=sources.get(key);values=None
  for k in list(live):
   if k.lower().startswith(('extracted/swgame.','extracted/exefs/')):
    live.pop(k);sources.pop(k,None)
@@ -41,11 +70,21 @@ def integrate(home,game,old,sources,live,scratch):
  native=catalog['native'].get(original)
  if recipe is None:
   if requested==original:return '模组 DLL 与当前游戏完全一致，无需迁移。'
-  return '无法完整识别模组 DLL（'+requested[:12]+'）。已应用资源；DLL 未启用。需要原始构建或补丁源码才能继续适配。'
+  try:
+   if not source:raise ValueError()
+   src=source.read_bytes()
+   if sha(src)!=requested:raise ValueError()
+   normalized,values,_=decode(src)
+   del src
+   if normalized not in catalog['native'] and normalized!='9eeab4c75589ee78a2f8410aec570345b750d7537eed647c0bf00a572bdac58d':raise ValueError()
+   if normalized==requested:return '模组自带原版 DLL，无需迁移。'
+   recipe='capacity-'+requested
+  except ValueError:
+   return '无法完整识别模组 DLL（'+requested[:12]+'）。已应用资源；DLL 未启用。'
  if not native:
   if key in old['live']:raise ValueError('适配基线已变化，请先还原并重新编译游戏。')
   candidate=home/'dll-candidates'/original/recipe
-  try: output=port(blob,recipe)
+  try: output=transplant(blob,values) if values else port(blob,recipe)
   except ValueError:return '新版 DLL 结构已变化，无法完整迁移。仅启用资源。'
   candidate.mkdir(parents=True,exist_ok=True)
   import os
@@ -53,8 +92,8 @@ def integrate(home,game,old,sources,live,scratch):
   (candidate/'status.json').write_text(json.dumps(dict(native=original,mod=requested,recipe=recipe,result=sha(output),status='unverified')),'utf8')
   return '已为新版本生成待验证的 DLL（ModManager/dll-candidates）。本次只启用资源。'
  if native['id']!=(game/'extracted/swgame.dll.id').read_text().strip():raise ValueError('原生 DLL 与构建标识不一致，请先恢复原版。')
- output=port(blob,recipe);h=sha(output)
- if h!=native[recipe]:raise ValueError('迁移结果与已验证版本不一致，已停止。')
+ output=transplant(blob,values) if values else port(blob,recipe);h=sha(output)
+ if not values and h!=native[recipe]:raise ValueError('迁移结果与已验证版本不一致，已停止。')
  temp=scratch/'ported.dll';temp.write_bytes(output)
  proof=home/'dll-ports';proof.mkdir(exist_ok=True)
  (proof/(h+'.json')).write_text(json.dumps([original,requested,recipe]),'utf8')
@@ -65,5 +104,6 @@ def integrate(home,game,old,sources,live,scratch):
   tmp=dst.with_suffix('.baseline.tmp');shutil.copyfile(path,tmp);os.replace(tmp,dst)
   old['original'][key]=original
  sources[key]=temp;live[key]=h
+ if values:return '已识别并迁移容量：%d 格，资源 %g / %g / %g MiB。'%(values[0],*(v/1048576 for v in values[1:]))
  return '已在当前游戏 DLL 上自动适配并校验：'+{'slots':'200 格容量','budget':'资源扩容','both':'200 格容量和资源扩容'}[recipe]+'。'
 
