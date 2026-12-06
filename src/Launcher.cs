@@ -95,8 +95,8 @@ partial class Manager {
  if(File.Exists(ini))File.Replace(tmp,ini,ini+".manager.bak");else File.Move(tmp,ini);Settings();}
  static Brush ColorOf(string s){return (Brush)new BrushConverter().ConvertFromString(s);}
 
- static string[] titles={"首页","画面","模组","游戏文件","存档","更新与回滚","游戏","操作","音频","语言","amiibo","常规"};
- static string[] icons={"f015","f108","f12e","f07b","f0c7","f021","f11b","f1de","f028","f0ac","f005","f013"};
+ static string[] titles={"首页","画面","模组","游戏文件","存档","更新与回滚","游戏","操作","音频","语言","amiibo","常规","关于"};
+ static string[] icons={"f015","f108","f12e","f07b","f0c7","f021","f11b","f1de","f028","f0ac","f005","f013","f05a"};
  static Dictionary<int,Button> nav=new Dictionary<int,Button>();
  static bool modern,testing;
  static int active;
@@ -107,7 +107,7 @@ partial class Manager {
  Find<Image>("Brand").Source=new BitmapImage(new Uri(P.Combine(home,"wordmark.png")));modern=build.StartsWith("0.7.");log=Find<TextBox>("Output");actions=Find<WrapPanel>("Actions");
  var side=Find<StackPanel>("Sidebar");
  var glyph=new GlyphTypeface(new Uri(P.Combine(home,"icons.ttf")));
- foreach(int j in new[]{0,3,4,2,5,6,7,1,8,9,10,11}){
+ foreach(int j in new[]{0,3,4,2,5,6,7,1,8,9,10,11,12}){
  int i=j;if(i==6)side.Children.Add(new TextBlock{Text="设置",Margin=new Thickness(12,18,0,6),Foreground=Brushes.Gray});
  var row=new StackPanel{Orientation=Orientation.Horizontal,Width=128};
  var outline=glyph.GetGlyphOutline(glyph.CharacterToGlyphMap[Convert.ToInt32(icons[i],16)],16,16);
@@ -221,9 +221,19 @@ try {
  static void LinkRow(int i,string label,string button,Action fn){
  var b=new Button{Content=button,Width=174,Padding=new Thickness(8)};b.Click+=(a,e)=>Guard(fn);Row(panes[i],label,b);}
  static void ShowPane(int i){
+ foreach(string n in new[]{"Save","Advanced","UndoSettings"})Find<Button>(n).Visibility=i==12?Visibility.Collapsed:Visibility.Visible;
  Find<TextBlock>("PaneTitle").Text=titles[i];var view=Find<ScrollViewer>("SettingsView");view.Content=panes[i];view.ScrollToTop();}
  static void MakePanes(string text){
- staged.Clear();panes.Clear();foreach(int i in new[]{1,6,7,8,9,10,11})panes[i]=new StackPanel();
+ staged.Clear();panes.Clear();foreach(int i in new[]{1,6,7,8,9,10,11,12})panes[i]=new StackPanel();
+ Section(panes[12],"作者与项目　·　管理器 "+OnlineRelease.Version);
+ AboutLink("冬月爱吃沙丁鱼　·　作者主页","FuyutsukiSDY");
+ AboutLink("SavageWind 自制模组管理器","FuyutsukiSDY/SavageWind-ModManager");
+ Section(panes[12],"鸣谢　·　感谢以下项目的原作者与贡献者");
+ AboutLink("Savage Wind　·　原版移植与启动器","Revivedx/SavageWindRecomp");
+ AboutLink("SWMM　·　模组安装与合并","ustruct/SWMM");
+ AboutLink("UKMM　·　SWMM 的底层合并工具","NiceneNerd/ukmm");
+ AboutLink("Botw-Savediter　·　中文存档编辑器","kailous/Botw-Savediter");
+ AboutLink("Marc Robledo　·　原版存档编辑器","marcrobledo/savegame-editors");
  Section(panes[1],"显示与画质");LinkRow(1,"原版画质预设、显存估算、光追与 HDR","完整原版画面",()=>NativePane());Section(panes[7],"按键与提示");
  LinkRow(7,"简易 / 高级映射、体感与神庙拖动","完整原版操作",()=>NativePane());
  foreach(var combo in initial.Keys){
@@ -430,6 +440,9 @@ try {
  busy=false;if(test!=null)Application.Current.Shutdown();else Guard(()=>{Settings();Page(active);Update();});}}
 
 
+ static void AboutLink(string label,string repo){
+ string url="https://github.com/"+repo;
+ LinkRow(12,label+"\n"+url,"打开 GitHub ↗",()=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true}));}
  static void Page(int i){
  if(slots!=null){Find<DockPanel>("Tools").Children.Remove(slots);slots=null;log.Visibility=Visibility.Visible;}
 
@@ -520,7 +533,7 @@ try {
  Load();Settings();Page(0);
  if(test){
  if(File.Exists(P.Combine(args[1],"edtest/edited.sav")))SlotTest(args[1]);if(index<0||initial.Count<8)throw new Exception("version/settings");
- for(int i=0;i<12;i++){Page(i);var el=(FrameworkElement)win.Content;el.Measure(new Size(1000,640));el.Arrange(new Rect(0,0,1000,640));el.UpdateLayout();
+ for(int i=0;i<titles.Length;i++){Page(i);var el=(FrameworkElement)win.Content;el.Measure(new Size(1000,640));el.Arrange(new Rect(0,0,1000,640));el.UpdateLayout();
  var bmp=new RenderTargetBitmap(1000,640,96,96,PixelFormats.Pbgra32);bmp.Render(el);var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));using(var fs=File.Create(P.Combine(args[1],build.Substring(0,3)+i+".png")))enc.Save(fs);}
  ini=P.Combine(args[1],build.Substring(0,3)+".ini");File.Copy(P.Combine(root,"savagewind.ini"),ini,true);var box=initial.Keys.First();box.SelectedIndex=box.SelectedIndex==0?1:0;Save();
  string copy=ini;ini=P.Combine(args[1],build.Substring(0,3)+".controls.ini");File.Copy(copy,ini,true);Settings();
