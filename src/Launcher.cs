@@ -16,7 +16,7 @@ partial class Manager {
  static string root=AppDomain.CurrentDomain.BaseDirectory, home=System.IO.Path.Combine(root,"ModManager"),mods=System.IO.Path.Combine(root,"mods");
  static Window win; static StackPanel list; static TextBlock status; static Button apply,open,refresh; static bool busy,loading; static string[] current;
  static T Find<T>(string name) where T:class {return win.FindName(name) as T;}
- static string[] Selected(){return list.Children.OfType<CheckBox>().Where(c=>c.IsChecked==true).Select(c=>(string)c.Content).ToArray();}
+ static string[] Selected(){return list.Children.OfType<DockPanel>().SelectMany(row=>row.Children.OfType<CheckBox>()).Where(c=>c.IsChecked==true).Select(c=>(string)c.Content).ToArray();}
  static bool Pending(){return File.Exists(System.IO.Path.Combine(home,"pending.json"));}
  static void Update(){
   if(loading || busy) return;
@@ -47,9 +47,9 @@ partial class Manager {
  }
  static void AddGroup(string title,IEnumerable<string> files){
  list.Children.Add(new TextBlock{Text=title,Margin=new Thickness(0,6,0,8),FontWeight=FontWeights.SemiBold});
- foreach(var file in files.OrderBy(v=>v)){var n=System.IO.Path.GetFileName(file);var c=new CheckBox{Content=n,IsChecked=current.Contains(n)};c.Checked+=(a,b)=>Update();c.Unchecked+=(a,b)=>Update();list.Children.Add(c);}
+ foreach(var file in files.OrderBy(v=>v)){var n=System.IO.Path.GetFileName(file);var c=new CheckBox{Content=n,IsChecked=current.Contains(n)};c.Checked+=(a,b)=>Update();c.Unchecked+=(a,b)=>Update();var row=new DockPanel();var del=new Button{Content="删除",Margin=new Thickness(6,2,2,2),Padding=new Thickness(10,2,10,2),IsEnabled=!current.Contains(n,StringComparer.OrdinalIgnoreCase),ToolTip="停用并应用后，可从模组库移除"};DockPanel.SetDock(del,Dock.Right);row.Children.Add(del);row.Children.Add(c);del.Click+=(a,b)=>Guard(()=>{Idle();if(Pending()||apply.IsEnabled)throw new Exception("请先应用或刷新当前选择。");if(!Confirm("从模组库删除「"+n+"」？可在 ModManager/RemovedMods 找回。"))return;LibraryOp("remove "+Quote(n));Load();});list.Children.Add(row);}
  }
- static void Load(){var s=new JavaScriptSerializer(){MaxJsonLength=int.MaxValue}.Deserialize<Dictionary<string,object>>(File.ReadAllText(System.IO.Path.Combine(home,"state.json")));current=((System.Collections.IEnumerable)s["names"]).Cast<string>().ToArray();loading=true;list.Children.Clear();AddGroup("普通模组", Directory.GetDirectories(mods));AddGroup("BNP 模组", Directory.GetFiles(mods,"*.bnp"));loading=false;Update();}
+ static void Load(){var s=new JavaScriptSerializer(){MaxJsonLength=int.MaxValue}.Deserialize<Dictionary<string,object>>(File.ReadAllText(System.IO.Path.Combine(home,"state.json")));current=((System.Collections.IEnumerable)s["names"]).Cast<string>().ToArray();loading=true;list.Children.Clear();AddGroup("普通模组", Directory.GetDirectories(mods).Where(v=>Directory.Exists(P.Combine(v,"extracted"))));AddGroup("BNP 模组", Directory.GetFiles(mods,"*.bnp"));loading=false;Update();}
  static async void Switch(object sender,RoutedEventArgs args){string names=string.Join(" ",Selected().Select(n=>"\""+n+"\""));busy=true;win.IsEnabled=false;list.IsEnabled=refresh.IsEnabled=apply.IsEnabled=open.IsEnabled=false;status.ToolTip=null;status.Text="正在校验并切换…";try{var info=new ProcessStartInfo(System.IO.Path.Combine(home,"python","python.exe"),"\""+System.IO.Path.Combine(home,"engine.py")+"\" "+names){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=home};using(var p=Process.Start(info)){await Task.Run(()=>p.WaitForExit());if(p.ExitCode!=0)throw new Exception(File.ReadAllText(System.IO.Path.Combine(home,"error.txt")));}}catch(Exception e){MessageBox.Show(win,e.Message,"切换未完成");}finally{busy=false;win.IsEnabled=true;list.IsEnabled=open.IsEnabled=refresh.IsEnabled=true;Load();}}
  
  static string ini, build;
@@ -488,6 +488,7 @@ try {
  win.WindowState=WindowState.Minimized;await Task.Run(()=>p.WaitForExit());
  if(p.ExitCode!=0)throw new Exception("程序异常退出，请检查 "+P.Combine(root,"savagewind.log"));}
  Settings();}catch(Exception e){MessageBox.Show(e.Message);}finally{busy=false;win.IsEnabled=true;win.WindowState=WindowState.Normal;win.Activate();if(VersionOf(root)!=build){MessageBox.Show("版本已变化，请重新打开管理器。");win.Close();}else Guard(()=>Page(active));}}
+ static void LibraryOp(string args){var si=new ProcessStartInfo(P.Combine(home,"python","python.exe"),Quote(P.Combine(home,"library_ops.py"))+" "+args){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=home};using(var proc=Process.Start(si)){proc.WaitForExit();if(proc.ExitCode!=0)throw new Exception(File.ReadAllText(P.Combine(home,"library-error.txt")));}}
  static async void Import(){
  try{Idle();if(apply.IsEnabled)throw new Exception("请先应用或刷新当前选择。");
  var dlg=new Microsoft.Win32.OpenFileDialog{Filter="模组包|*.zip;*.bnp"};
@@ -503,11 +504,7 @@ try {
  if(args.Length==2&&args[0]=="--handoff-test"){Handoff("--check --out "+Quote(P.Combine(args[1],"check.txt")),args[1]);return 0;}bool owned;mutex=new System.Threading.Mutex(true,"Local\\SWCustom"+root.ToLowerInvariant().GetHashCode(),out owned);
  if(!owned)throw new Exception("该版本的管理器已打开。");
  ini=P.Combine(root,"savagewind.ini");
- if(build.StartsWith("0.7.")||File.Exists(P.Combine(home,"library.txt"))){
- var link=P.Combine(home,"library.txt");
- mods=File.Exists(link)?P.GetFullPath(P.Combine(root,File.ReadAllText(link).Trim())):P.Combine(home,"Library");
- if(File.Exists(link)&&File.ReadAllText(link).Trim()!="mods"&&!Directory.Exists(mods))throw new Exception("共享库不存在，请检查 "+link);}
- Directory.CreateDirectory(mods);Environment.SetEnvironmentVariable("SW_CUSTOM_LIBRARY",mods);
+ mods=P.Combine(root,"mods");LibraryOp("prepare");Environment.SetEnvironmentVariable("SW_CUSTOM_LIBRARY",mods);
  using(var f=File.OpenRead(P.Combine(home,"Manager.xaml")))win=(Window)XamlReader.Load(f);
  win.Icon=BitmapFrame.Create(new Uri(P.Combine(root,"icon.png")));
  Find<Image>("Logo").Source=new BitmapImage(new Uri(P.Combine(home,"wordmark_config.png")));

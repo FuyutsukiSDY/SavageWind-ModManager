@@ -25,3 +25,7 @@ python build.py
 每次将 out 下的 manager-setup.exe、manager-version.txt、manager-version.sig 和从 compat 原样复制的 manager-release.txt、manager-release.sig 上传至对应的 v主版本.次版本 标签。后两个文件固定指向旧客户端迁移包，请保留迁移标签和附件。发布为正式 Release，设置为 Latest。不要重新打包整套游戏。客户端使用公开的 releases/latest/download 地址检查，使用指定版本标签下载相应安装包。玩家若已安装相同或更高版本，不会降级。
 ## 源码范围与依赖
 Launcher.cs、Manager.xaml、Online.cs 是界面与在线检查，Setup.cs 是可回滚的覆盖安装器。engine.py、bridge.py 等处理模组安装。存档编辑器的宿主源码和 deepmerge.py 附在 src，发布构建复用依赖包中已编译的组件。build.py 校验 dependencies.sha256，用 Windows 系统编译器重建管理器与安装器。依赖包包含原安装器随附的 Python、SWMM、WebView2、网页编辑器及界面资源。保留各自许可和署名；公开分发前请确认第三方资源（特别是图标、字体和图片）的分发授权。本源码包未替这些资源授予新的许可。
+
+### 模组目录和删除
+
+v1.1 起，ZIP 和 BNP 都从游戏根目录的 `mods` 导入与读取。首次启动会迁移旧版管理器 `ModManager/Library` 中可识别的模组。显式配置的外部共享库会保留原件。同名冲突会停止迁移，不覆盖文件。模组页中已停用的项目可点击「删除」，确认后移入 `ModManager/RemovedMods`；如需恢复，把其中对应的模组目录或 BNP 文件移回 `mods` 即可。已启用的模组请先取消勾选并应用。
