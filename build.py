@@ -1,4 +1,4 @@
-"""Build the manager and the installer on Windows with Python 3.9+ and .NET Framework 4.x."""
+﻿"""Build the manager and the installer on Windows with Python 3.9+ and .NET Framework 4.x."""
 import hashlib, json, os, re, subprocess, zipfile
 from pathlib import Path
 base=Path(__file__).resolve().parent
@@ -10,7 +10,7 @@ def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
 assert sha(deps)==(base/'dependencies.sha256').read_text().strip(), 'Dependency archive does not match'
 net=Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319'
 v=(src/'version.txt').read_text(encoding='utf-8-sig').strip()
-assert re.fullmatch(r'\d+\.\d+\.\d+\.\d+',v)
+assert re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)',v)
 repo=(src/'default-repository.txt').read_text(encoding='utf-8-sig').strip()
 assert not repo or re.fullmatch(r'[\w-]+/[\w.-]+',repo)
 pub=(src/'public.xml').read_text().strip()
@@ -32,6 +32,10 @@ t=(src/'Setup.cs').read_text('utf-8-sig')
 (out/'Setup.cs').write_text(t.replace('@HASH@',sha(out/'bundle.zip').upper()),'utf-8-sig')
 compile('manager-setup.exe',['/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll','/resource:'+str(out/'bundle.zip')+',bundle'],[out/'Setup.cs'])
 p=out/'manager-setup.exe'
-(out/'manager-release.txt').write_bytes(f'{v}|{sha(p)}|{p.stat().st_size}'.encode('ascii'))
+(out/'manager-version.txt').write_bytes(f'{v}|{sha(p)}|{p.stat().st_size}'.encode('ascii'))
+# Keep the frozen migration pointer for clients which only parse four-part versions.
+for name in ('manager-release.txt','manager-release.sig'):
+ bridge=base/'compat'/name
+ if bridge.exists(): (out/name).write_bytes(bridge.read_bytes())
 print('Built v'+v)
 

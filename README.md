@@ -13,15 +13,15 @@
 | [Botw-Savediter 汉化版](https://github.com/kailous/Botw-Savediter) | 本地存档编辑器使用的中文界面。其上游为 [Marc Robledo 的存档编辑器](https://github.com/marcrobledo/savegame-editors)。 |
 
 ## 下载及更新
-从[正式发布页](https://github.com/FuyutsukiSDY/SavageWind-ModManager/releases/latest)下载 manager-setup.exe，选择游戏目录安装。启动后在后台检查本仓库的签名清单；发现新版会在窗口标题提示，可在「更新与回滚」下载。离线或服务不可用时正常使用，不会自动下载或安装。已有旧版需要手动覆盖安装一次。
+从[正式发布页](https://github.com/FuyutsukiSDY/SavageWind-ModManager/releases/latest)下载 manager-setup.exe，选择游戏目录安装。启动后在后台检查本仓库的签名清单；发现新版会在窗口标题提示，可在「更新与回滚」下载。离线或服务不可用时正常使用，不会自动下载或安装。旧日期版继续使用原有更新入口迁移到 v1.0；安装方式由旧客户端决定。
 
 ## 后续发版
-修改 src 下对应代码，递增 src/version.txt 中的四段数字版本。在 Windows x64 安装 Python 3.9+ 和 .NET Framework 4.x，下载同版本依赖包到本目录。运行以下命令。签名工具可用 PowerShell 7。
+修改 src 下对应代码，递增 src/version.txt 中的两段数字版本（1.0、1.1、1.2，以此类推）。在 Windows x64 安装 Python 3.9+ 和 .NET Framework 4.x，从 v2026.12.6.3 下载 manager-dependencies.zip 依赖包到本目录。运行以下命令。签名工具可用 PowerShell 7。
 ```powershell
 python build.py
 ./sign.ps1
 ./test-signature.ps1
 ```
-每次将 out 下新生成的安装程序、清单和签名上传至匹配版本的正式 Release，设置为 Latest。不要重新打包整套游戏。客户端使用公开的 releases/latest/download 地址检查，使用指定版本标签下载相应安装包。玩家若已安装相同或更高版本，不会降级。
+每次将 out 下的 manager-setup.exe、manager-version.txt、manager-version.sig 和从 compat 原样复制的 manager-release.txt、manager-release.sig 上传至对应的 v主版本.次版本 标签。后两个文件固定指向旧客户端迁移包，请保留迁移标签和附件。发布为正式 Release，设置为 Latest。不要重新打包整套游戏。客户端使用公开的 releases/latest/download 地址检查，使用指定版本标签下载相应安装包。玩家若已安装相同或更高版本，不会降级。
 ## 源码范围与依赖
 Launcher.cs、Manager.xaml、Online.cs 是界面与在线检查，Setup.cs 是可回滚的覆盖安装器。engine.py、bridge.py 等处理模组安装。存档编辑器的宿主源码和 deepmerge.py 附在 src，发布构建复用依赖包中已编译的组件。build.py 校验 dependencies.sha256，用 Windows 系统编译器重建管理器与安装器。依赖包包含原安装器随附的 Python、SWMM、WebView2、网页编辑器及界面资源。保留各自许可和署名；公开分发前请确认第三方资源（特别是图标、字体和图片）的分发授权。本源码包未替这些资源授予新的许可。
