@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -22,11 +22,11 @@ class Setup:Form {
  if(seg==""||seg.EndsWith(".")||seg.Contains("\\")||seg.Contains(":"))throw new Exception("路径无效");
  p=Path.Combine(p,seg);
  if((File.Exists(p)||Directory.Exists(p))&&(File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0)throw new Exception("安装路径中存在链接，已停止："+p);}}
- static void Install(string root,Action<int> progress){
+ static void Install(string root,Action<int> progress,int parentId=0,Action beforeManager=null){
  string v=Check(root);
  foreach(string name in new[]{"模组管理器","savagewind","SW Update","Savage Wind Configuration"})
  foreach(var p in Process.GetProcessesByName(name))try{
- if(string.Equals(Path.GetDirectoryName(p.MainModule.FileName),root,StringComparison.OrdinalIgnoreCase))throw new Exception("请先退出此目录中的 "+name);
+ if(p.Id!=parentId && string.Equals(Path.GetDirectoryName(p.MainModule.FileName),root,StringComparison.OrdinalIgnoreCase))throw new Exception("请先退出此目录中的 "+name);
  }catch(InvalidOperationException){}
  string mm=Path.Combine(root,"ModManager");
  if(File.Exists(Path.Combine(mm,"pending.json")))throw new Exception("请先用旧管理器恢复未完成的模组切换。");
@@ -51,6 +51,7 @@ class Setup:Form {
  names.Add(n);File.WriteAllText(Path.Combine(stage,n),f=="state.json"?"{\"names\":[],\"original\":{},\"live\":{}}":"mods");}
  names.Remove(manager);names.Add(manager);
  foreach(string n in names){
+ if(n==manager && beforeManager!=null)beforeManager();
  string dst=Path.Combine(root,n),src=Path.Combine(stage,n),old=Path.Combine(bak,n);
  Directory.CreateDirectory(Path.GetDirectoryName(dst));
  if(File.Exists(dst)){
@@ -91,6 +92,18 @@ else {var parent=Directory.GetParent(here.TrimEnd('\\'));if(parent!=null&&parent
  }
  string Target(){return Path.GetFullPath(path.Text.Trim().Trim('"')).TrimEnd('\\');}
  [STAThread]static int Main(string[] args){
+ if(args.Length==3&&args[0]=="--online"){
+ string d=Path.GetFullPath(args[1]);bool handoff=false;string result=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"update-result.txt");
+ try{using(var parent=Process.GetProcessById(int.Parse(args[2]))){
+ if(!string.Equals(parent.MainModule.FileName,Path.Combine(d,manager),StringComparison.OrdinalIgnoreCase))throw new Exception("更新发起程序与目录不一致。");
+ int last=-1;Install(d,x=>{if(!handoff&&last!=x){Console.WriteLine("P "+x);last=x;}},parent.Id,()=>{
+ Console.WriteLine("RESTART");if(!parent.WaitForExit(20000))throw new Exception("旧管理器未退出。");handoff=true;});}
+ File.WriteAllText(result,"安装完成。");
+ Process.Start(new ProcessStartInfo(Path.Combine(d,manager)){WorkingDirectory=d});return 0;
+ }catch(Exception ex){File.WriteAllText(result,ex.Message);
+ if(!handoff)Console.WriteLine("FAIL "+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(ex.Message)));
+ else try{Process.Start(new ProcessStartInfo(Path.Combine(d,manager),"--update-result "+((char)34)+result+((char)34)){WorkingDirectory=d});}catch{}
+ return 1;}}
  if(args.Length==2&&args[0]=="--test"&&File.Exists(Path.Combine(args[1],".setup-test"))){
  try{Install(args[1],x=>{});return 0;}catch(Exception e){File.WriteAllText(Path.Combine(args[1],"failure.txt"),e.ToString());return 1;}}
  Application.EnableVisualStyles();Application.Run(new Setup());return 0;}

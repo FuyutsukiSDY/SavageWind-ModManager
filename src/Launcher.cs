@@ -531,7 +531,7 @@ try {
  if(modern){Find<Button>("ReapplyDLL").Visibility=Visibility.Visible;ButtonAction("ReapplyDLL",()=>{Idle();if(Pending()||current.Length==0||!new HashSet<string>(current).SetEquals(Selected()))throw new Exception("请先应用选中的模组。");if(Confirm("重新校验并适配当前模组的 DLL？未验证的候选不会用于游戏。"))Switch(null,null);});}
 
  ButtonAction("Apply",()=>{Idle();Switch(null,null);});
- win.Closing+=(a,b)=>{if(busy||((Dirty()||apply.IsEnabled)&&MessageBox.Show(win,"放弃未保存的更改？","退出",MessageBoxButton.YesNo)!=MessageBoxResult.Yes))b.Cancel=true;};
+ win.Closing+=(a,b)=>{if(onlineHandoff)return;if(busy||((Dirty()||apply.IsEnabled)&&MessageBox.Show(win,"放弃未保存的更改？","退出",MessageBoxButton.YesNo)!=MessageBoxResult.Yes))b.Cancel=true;};
  Load();Settings();Page(0);
  if(test){
  if(File.Exists(P.Combine(args[1],"edtest/edited.sav")))SlotTest(args[1]);if(index<0||initial.Count<8)throw new Exception("version/settings");
@@ -551,6 +551,7 @@ return 0;}
  if(args.Length==2&&args[0]=="--inline-test"){
  trialPath=P.Combine(args[1],"input.sav");win.Opacity=0;win.ShowActivated=false;win.ShowInTaskbar=false;
  win.Loaded+=(a,b)=>EditSlot(trialPath);new Application().Run(win);return trialResult;}
+ if(args.Length==2&&args[0]=="--update-result")win.Loaded+=(a,b)=>{Page(4);log.Text="更新未完成。\n"+File.ReadAllText(args[1]);};
  win.ContentRendered+=(sender,ev)=>StartupCheck();new Application().Run(win);return 0;
  }catch(Exception e){if(args.Length>1)File.WriteAllText(P.Combine(args[1],"error.log"),e.ToString());else MessageBox.Show(e.Message,"Savage Wind");return 1;}}
 }

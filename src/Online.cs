@@ -10,7 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 partial class Manager {
  static string Repo(){return OnlineRelease.DefaultRepo;}
- static bool startedCheck;
+ static bool startedCheck,onlineHandoff;
  static async void StartupCheck(){
   if(startedCheck)return;startedCheck=true;
   try{string url="https://github.com/"+Repo()+"/releases/latest/download/";
@@ -24,7 +24,7 @@ partial class Manager {
  var manifest=await Task.Run(()=>Small(latest+"manager-release.txt"));
  log.Text="GitHub 已连接 · "+repo+"\n正在验证发布签名…";
  var f=await Task.Run(()=>VerifyOnline(manifest,Small(latest+"manager-release.sig")));
- log.Text="GitHub 已连接 · "+repo+"\n本机管理器　"+OnlineRelease.Version+"\n线上版本　　"+f[0]+"　·　签名已验证\n\n";if(new Version(f[0])<=new Version(OnlineRelease.Version)){log.Text+="无需更新。";return;}if(!Confirm("下载已签名的管理器 "+f[0]+"？当前版本 "+OnlineRelease.Version+"。"))return;
+ log.Text="GitHub 已连接 · "+repo+"\n本机管理器　"+OnlineRelease.Version+"\n线上版本　　"+f[0]+"　·　签名已验证\n\n";if(new Version(f[0])<=new Version(OnlineRelease.Version)){log.Text+="无需更新。";return;}if(!Confirm("下载并自动安装管理器 "+f[0]+" 并重启？当前版本 "+OnlineRelease.Version+"。"))return;
  string folder=Path.Combine(root,"管理器更新",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);string installer=Path.Combine(folder,"manager-setup.exe");log.Text+="正在下载管理器…";
  long total=long.Parse(f[2]);
  var bar=Find<ProgressBar>("DownloadBar");var label=Find<TextBlock>("DownloadSize");
@@ -34,6 +34,12 @@ partial class Manager {
  label.Text=string.Format("{0}　{1:F1}%　 ·　{2:F2} / {3:F2} MiB",bytes==total?"正在校验安装包":"下载进度",100.0*bytes/total,bytes/1048576.0,total/1048576.0);
  }));
  report(0);await Task.Run(()=>{string tmp=installer+".part";try{using(var s=new FileStream(tmp,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None)){Fetch(baseUrl+"download/v"+f[0]+"/manager-setup.exe",s,total,report);s.Position=0;using(var sha=SHA256.Create())if(s.Length!=long.Parse(f[2])||!string.Equals(BitConverter.ToString(sha.ComputeHash(s)).Replace("-",""),f[1],StringComparison.OrdinalIgnoreCase))throw new IOException("安装程序校验失败。");}File.Move(tmp,installer);}finally{if(File.Exists(tmp))File.Delete(tmp);}});
- label.Text="下载完成　100%　·　安装包校验通过";log.Text+="\n下载已校验。请关闭管理器，打开已选中的安装程序，选择当前游戏目录覆盖安装。";Process.Start("explorer.exe","/select,"+Quote(installer));MessageBox.Show(win,log.Text,"管理器更新");
+ label.Text="下载完成　100%　·　安装包校验通过";log.Text+="\n正在覆盖安装管理器，完成后将自动重启。";bar.Maximum=100;bar.Value=0;label.Text="正在准备安装…";
+ var psi=new ProcessStartInfo(installer,"--online "+Quote(root)+" "+Process.GetCurrentProcess().Id){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,WorkingDirectory=folder};
+ using(var worker=Process.Start(psi)){string line;while((line=await worker.StandardOutput.ReadLineAsync())!=null){
+ if(line.StartsWith("P ")){int n=int.Parse(line.Substring(2));bar.Value=n;label.Text=(n<=65?"正在校验并解包":"正在覆盖管理器文件")+"　"+n+"%";}
+ else if(line=="RESTART"){label.Text="正在替换主程序并重启…";await Task.Delay(250);onlineHandoff=true;win.Close();return;}
+ else if(line.StartsWith("FAIL "))throw new IOException(Encoding.UTF8.GetString(Convert.FromBase64String(line.Substring(5))));
+ }throw new IOException("安装进程意外结束。");}
  }catch(Exception e){log.Text+="\n"+(e is WebException?"GitHub 连接或传输失败。":"管理器更新未完成。")+" "+e.Message;}finally{panel.Visibility=Visibility.Collapsed;busy=false;win.IsEnabled=true;}}
 }
