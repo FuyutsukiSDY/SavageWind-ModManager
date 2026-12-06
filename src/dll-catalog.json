@@ -1,0 +1,15 @@
+{
+  "mods": {
+    "4c28f812ba147c379be26da90e29da0ba9aa5a7bb7f30cfd3851c17c79bba929": "budget",
+    "eb805ae6645354088ff333ca9a56614cec7eb7e091ff8d34bf549ca652c54cf1": "slots",
+    "19fa5dc57d56dd83a9d45085ed903c775708c4ff11c9c7a461a230f9bc1e1e36": "both"
+  },
+  "native": {
+    "c84986690fd1f5ac418817877e5c4a3840f06af522ebd0cb0bbdbf6cec45169a": {
+      "budget": "33d8b1c2000e182fbc3e9ca90e97c4d0bf5f0f4dc729f10f65373b4def55a833",
+      "slots": "efcefba9e46e30aee2f59e90e05fb65eae4684fc5b5235dd14bce3c8ff1fa6ac",
+      "both": "a7d42c28b50389f348cc29bf1345d630736147585488e41f3c9ef7e3c316d4fd",
+      "id": "03bcc50c27c77bb6"
+    }
+  }
+}

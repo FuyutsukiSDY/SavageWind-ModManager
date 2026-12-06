@@ -1,0 +1,151 @@
+from pathlib import Path
+import os, sys, json, hashlib, shutil, tempfile, subprocess, msvcrt, uuid
+home=Path(__file__).resolve().parent
+game=home.parent
+mods=(__import__('pathlib').Path(__import__('os').environ.get('SW_CUSTOM_LIBRARY',str(game/'mods'))))
+state=home/'state.json'
+base=home/'original'
+pending=home/'pending.json'
+def read(p): return json.loads(p.read_text('utf-8'))
+def write(p,obj):
+ t=p.with_suffix('.tmp');t.write_text(json.dumps(obj,ensure_ascii=False),'utf-8');os.replace(t,p)
+def digest(p):
+ if not p.exists(): return None
+ with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+def path(root,k):
+ p=root/k
+ if not k.startswith('extracted/') or any(x in ('','.','..') or ':' in x or '\\' in x for x in k.split('/')):raise ValueError('无效资源路径 '+k)
+ for q in (p,*p.parents):
+  if q==root:break
+  if q.is_symlink() or q.is_junction():raise ValueError('遇到链接 '+str(q))
+ if not p.resolve().is_relative_to(root.resolve()):raise ValueError(k)
+ return p
+def install(src,dst):
+ if src is None:
+  dst.unlink(missing_ok=True);return
+ dst.parent.mkdir(parents=True,exist_ok=True)
+ t=dst.parent/('.mod-'+uuid.uuid4().hex)
+ try:shutil.copy2(src,t);os.replace(t,dst)
+ finally:t.unlink(missing_ok=True)
+def recover():
+ if pending.exists():
+  j=read(pending)
+  for k in j['keys']:
+   p=path(home/'undo',k);install(p if p.exists() else None,path(game,k))
+  write(state,j['before']);pending.unlink()
+
+def cpu_hp_site(data,identity):
+ import struct
+ if identity!=b'6b368760feeef2a0' or data.count(identity)!=1:return None
+ # Resolve the guest gauge updater via the recompiler's guest-PC and host-function tables.
+ try:
+  u16=lambda i:struct.unpack_from('<H',data,i)[0]
+  u32=lambda i:struct.unpack_from('<I',data,i)[0]
+  u64=lambda i:struct.unpack_from('<Q',data,i)[0]
+  q=lambda v:struct.pack('<Q',v)
+  nt=u32(60)
+  if data[nt:nt+4]!=b'PE\x00\x00' or u16(nt+4)!=0x8664 or u16(nt+24)!=0x20b:return None
+  base=u64(nt+48);sec=nt+24+u16(nt+20)
+  sections=[(u32(i+12),u32(i+20),u32(i+16),u32(i+36)) for i in range(sec,sec+40*u16(nt+6),40)]
+  def off(v):
+   return next(f+v-base-r for r,f,n,c in sections if base+r<=v<base+r+n)
+  pc=q(0x7000e1bdd4)
+  if data.count(pc)!=1:return None
+  at=data.index(pc);i=at
+  while i>=8 and u64(i-8)>>32==0x70:i-=8
+  tbl=q(next(base+r+i-f for r,f,n,c in sections if f<=i<f+n))
+  if data.count(tbl)!=1:return None
+  host=off(u64(off(u64(data.index(tbl)+8))+at-i))
+  if not any(f<=host<f+n and c&0x20000000 for r,f,n,c in sections):return None
+  sig=bytes.fromhex('4d8bae983600000fb6481e48898ea00000000fb6401c488986c0000000f68642010000c0')
+  window=data[host:host+3072]
+  return host+window.index(sig)+7 if window.count(sig)==1 else None
+ except (ValueError,struct.error,StopIteration,IndexError,OverflowError):return None
+
+def apply(names):
+ with tempfile.TemporaryDirectory(dir=home,prefix='swmm-') as scratch:
+  apply_in(names,Path(scratch))
+def apply_in(names,scratch):
+ recover();old=read(state); sources={};live={}
+ for n in names:
+  if n.lower().endswith(".bnp") and (mods/n).is_file():continue
+  if n not in [p.name for p in mods.iterdir() if p.is_dir()]:raise ValueError('无效模组 '+n)
+  d=mods/n
+  if d.is_symlink() or d.is_junction():raise ValueError(str(d))
+  rows={p.relative_to(d).as_posix():p for p in (d/'extracted').rglob('*') if p.is_file()}
+  if not rows:raise ValueError(n+' 缺少 extracted 文件夹')
+  if (d/'remove.json').exists():rows.update({k:None for k in read(d/'remove.json')})
+  for k,p in rows.items():
+   path(d,k)
+   if k in sources:raise ValueError('两个模组修改同一文件，请只勾选其中一个：'+k)
+   sources[k]=p;live[k]=digest(p) if p else None
+ selected=[n for n in names if n.lower().endswith(".bnp") and not (mods/n).is_dir()]
+ hp=[n for n in selected if (mods/n).stat().st_size==776 and digest(mods/n)=='3f23919f246a9bc17c8f229f299e61ed47d0debbbef8e136069d0a5a28c42b82']
+ selected=[n for n in selected if n not in hp]
+ if selected:
+  sys.path.insert(0,str(home))
+  sys.path.insert(0,str(home))
+  from bridge import merge
+  for k,p in merge(home,game,old,sources,selected,scratch).items():
+   path(game,k)
+   sources[k]=p
+   live[k]=digest(p)
+ note=''
+ if 'version 0.7.' in (game/'sw-manifest.txt').read_text('utf-8-sig')[:256]:
+  from autodll import integrate
+  note=integrate(home,game,old,sources,live,scratch)
+
+ if hp:
+  if 'version 0.6.' not in (game/'sw-manifest.txt').read_text('utf-8-sig')[:256]:raise ValueError('怪物血量补丁仅支持 SW 0.6。')
+  key='extracted/swgame.dll'
+  src=sources.get(key, path(base if key in old['live'] else game,key))
+  if not src or not src.is_file():raise ValueError('找不到游戏 DLL。')
+  data=bytearray(src.read_bytes())
+  at={'9eeab4c75589ee78a2f8410aec570345b750d7537eed647c0bf00a572bdac58d': 160284136, '4c28f812ba147c379be26da90e29da0ba9aa5a7bb7f30cfd3851c17c79bba929': 160284136, '19fa5dc57d56dd83a9d45085ed903c775708c4ff11c9c7a461a230f9bc1e1e36': 160284136, 'eb805ae6645354088ff333ca9a56614cec7eb7e091ff8d34bf549ca652c54cf1': 160284136, '22a46b7b2c2d003b878a212020340c498a10c441123c1bf54454e37a5a0de309': 116275672, '9e1958aad05d72b47872f2d1ed83f713e6f9402894732aa1b0fd7a017cc177af': 116275672, '99c39b87002d4dbdd7501002b4de414b21ab352e695d765d08fa1105dacb6cc7': 116275832}.get(hashlib.sha256(data).hexdigest())
+  if at is None:
+   idkey=key+'.id'
+   idpath=sources.get(idkey,path(base if idkey in old['live'] else game,idkey))
+   identity=idpath.read_bytes().strip() if idpath and idpath.is_file() and idpath.stat().st_size<128 else b''
+   at=cpu_hp_site(data,identity)
+  if at is None or data[at:at+4]!=bytes.fromhex('0fb6481e'):raise ValueError('未知的 swgame.dll，已停止安装怪物血量补丁。')
+  data[at:at+4]=bytes.fromhex('31c9ffc1')
+  patched=scratch/'hp.dll'
+  patched.write_bytes(data)
+  sources[key]=patched
+  live[key]=digest(patched)
+  note='怪物血量数字常显'
+ keys=set(old['live'])|set(live); original=dict(old['original']);changes=[]
+ for k in sorted(keys):
+  dst=path(game,k);now=digest(dst)
+  if k not in original:
+   original[k]=now
+   if now is not None:install(dst,path(base,k))
+  if now!=old['live'].get(k,original[k]):raise ValueError('游戏文件已被手动修改，已停止：'+k)
+  want=live.get(k,original[k])
+  if now!=want:
+   src=sources[k] if k in sources else (path(base,k) if want else None)
+   if src and digest(src)!=want:raise ValueError('资源校验失败 '+k)
+   changes.append((k,src))
+ undo=home/'undo'
+ if undo.exists():shutil.rmtree(undo)
+ for k,_ in changes:
+  dst=path(game,k)
+  if dst.exists():install(dst,path(undo,k))
+ write(pending,{'before':old,'keys':[k for k,_ in changes]})
+ try:
+  for k,src in changes:install(src,path(game,k))
+  for k,_ in changes:
+   if digest(path(game,k))!=live.get(k,original[k]):raise IOError(k)
+  write(state,{'names':names,'original':original,'live':live});pending.unlink()
+ except BaseException:recover();raise
+ (home/"dll-status.txt").write_text(note,"utf8")
+ if undo.exists():shutil.rmtree(undo)
+def main():
+ lock=(home/'lock').open('a+b');lock.seek(0);msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+ if b'"savagewind.exe"' in subprocess.check_output(['tasklist','/FI','IMAGENAME eq savagewind.exe','/FO','CSV','/NH']).lower():raise ValueError('请先退出游戏。')
+ apply(sys.argv[1:])
+if __name__=='__main__':
+ try:main()
+ except Exception as e:
+  (home/'error.txt').write_text(str(e),'utf-8-sig');sys.exit(1)
+

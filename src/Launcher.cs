@@ -1,0 +1,543 @@
+using D=System.Collections.Generic.Dictionary<string,object>;using P=System.IO.Path;using System.Text.RegularExpressions;
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+partial class Manager {
+ static string root=AppDomain.CurrentDomain.BaseDirectory, home=System.IO.Path.Combine(root,"ModManager"),mods=System.IO.Path.Combine(root,"mods");
+ static Window win; static StackPanel list; static TextBlock status; static Button apply,open,refresh; static bool busy,loading; static string[] current;
+ static T Find<T>(string name) where T:class {return win.FindName(name) as T;}
+ static string[] Selected(){return list.Children.OfType<CheckBox>().Where(c=>c.IsChecked==true).Select(c=>(string)c.Content).ToArray();}
+ static bool Pending(){return File.Exists(System.IO.Path.Combine(home,"pending.json"));}
+ static void Update(){
+  if(loading || busy) return;
+  bool changed = !new HashSet<string>(current).SetEquals(Selected());
+  bool pending = Pending();
+  apply.IsEnabled = changed || pending;
+  if(pending || changed){
+   status.Text = pending ? "上次切换中断，请应用以恢复。" : "有尚未应用的更改";
+   status.ToolTip = null;
+   return;
+  }
+  var ordinary = new List<string>();
+  int bnpCount = 0;
+  foreach(string name in current){
+   if(name.EndsWith(".bnp", StringComparison.OrdinalIgnoreCase) && !Directory.Exists(System.IO.Path.Combine(mods,name)))
+    bnpCount++;
+   else
+    ordinary.Add(name);
+  }
+  string summary = string.Join("、",ordinary);
+  if(bnpCount > 0)
+   summary += (ordinary.Count > 0 ? " ＋ " : "") + bnpCount + " 个 BNP";
+  status.Text = "当前：" + (current.Length == 0 ? "原版" : summary);
+ if(current.Length>0&&File.Exists(P.Combine(home,"dll-status.txt")))status.Text+="   ·   "+File.ReadAllText(P.Combine(home,"dll-status.txt"));
+  status.ToolTip = current.Length == 0 ? null : new TextBlock{
+   Text = string.Join("、",current), TextWrapping = TextWrapping.Wrap, MaxWidth = 400
+  };
+ }
+ static void AddGroup(string title,IEnumerable<string> files){
+ list.Children.Add(new TextBlock{Text=title,Margin=new Thickness(0,6,0,8),FontWeight=FontWeights.SemiBold});
+ foreach(var file in files.OrderBy(v=>v)){var n=System.IO.Path.GetFileName(file);var c=new CheckBox{Content=n,IsChecked=current.Contains(n)};c.Checked+=(a,b)=>Update();c.Unchecked+=(a,b)=>Update();list.Children.Add(c);}
+ }
+ static void Load(){var s=new JavaScriptSerializer(){MaxJsonLength=int.MaxValue}.Deserialize<Dictionary<string,object>>(File.ReadAllText(System.IO.Path.Combine(home,"state.json")));current=((System.Collections.IEnumerable)s["names"]).Cast<string>().ToArray();loading=true;list.Children.Clear();AddGroup("普通模组", Directory.GetDirectories(mods));AddGroup("BNP 模组", Directory.GetFiles(mods,"*.bnp"));loading=false;Update();}
+ static async void Switch(object sender,RoutedEventArgs args){string names=string.Join(" ",Selected().Select(n=>"\""+n+"\""));busy=true;win.IsEnabled=false;list.IsEnabled=refresh.IsEnabled=apply.IsEnabled=open.IsEnabled=false;status.ToolTip=null;status.Text="正在校验并切换…";try{var info=new ProcessStartInfo(System.IO.Path.Combine(home,"python","python.exe"),"\""+System.IO.Path.Combine(home,"engine.py")+"\" "+names){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=home};using(var p=Process.Start(info)){await Task.Run(()=>p.WaitForExit());if(p.ExitCode!=0)throw new Exception(File.ReadAllText(System.IO.Path.Combine(home,"error.txt")));}}catch(Exception e){MessageBox.Show(win,e.Message,"切换未完成");}finally{busy=false;win.IsEnabled=true;list.IsEnabled=open.IsEnabled=refresh.IsEnabled=true;Load();}}
+ 
+ static string ini, build;
+ static System.Threading.Mutex mutex;
+ static Dictionary<ComboBox,int> initial=new Dictionary<ComboBox,int>();
+ static string VersionOf(string dir){
+ try{if(!File.Exists(P.Combine(dir,"savagewind.exe")))return null;
+ return File.ReadLines(P.Combine(dir,"sw-manifest.txt")).Take(8).First(x=>Regex.IsMatch(x,@"^version 0\.[67]\.")).Substring(8).Trim();}catch{return null;}}
+ static string Local(string key){
+ string[] en="window frame_rate vsync render_scale upscaler antialias anisotropy hdr button_icons perf_overlay Windowed Fullscreen Borderless Exclusive Unlimited Fast On Adaptive Off Auto Keyboard Full".Split();
+ string[] cn="显示模式 帧率上限 垂直同步 渲染比例 超分辨率 抗锯齿 各向异性过滤 HDR 按键图标 性能显示 窗口 全屏 无边框全屏 独占全屏 不限 快速 开 自适应 关 自动 键盘 完整".Split();
+ int i=Array.IndexOf(en,key);return i>=0?cn[i]:key=="Match display"?"跟随显示器":key=="Game's own"?"游戏默认":key;}
+ static string Pattern(string key){return @"(?m)^[ \t]*"+Regex.Escape(key)+@"[ \t]*=[ \t]*([^\r\n]*)";}
+ static string Config(){return File.Exists(ini)?File.ReadAllText(ini):"";}
+ static void Settings(){
+ var panel=new StackPanel();panel.Children.Clear();initial.Clear();var text=Config();
+ var doc=new JavaScriptSerializer().Deserialize<D>(File.ReadAllText(P.Combine(root,"recomplauncher.json")));
+ foreach(D item in (System.Collections.IEnumerable)doc["settings"]){
+ if(!item.ContainsKey("choices"))continue;
+ var row=new DockPanel{Margin=new Thickness(5,5,16,6),Background=ColorOf("#22313C")};
+ var c=new ComboBox{Width=150,Padding=new Thickness(8,6,8,6),Margin=new Thickness(8),Foreground=Brushes.Black};DockPanel.SetDock(c,Dock.Right);row.Children.Add(c);
+ row.Children.Add(new TextBlock{Text=Local((string)item["id"]),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(13,0,0,0)});
+ panel.Children.Add(row);
+ D defaults=item.ContainsKey("defaults")?(D)item["defaults"]:new D();
+ Func<string,string> value=k=>{var m=Regex.Match(text,Pattern(k));return m.Success?m.Groups[1].Value.Trim():defaults.ContainsKey(k)?defaults[k].ToString():"";};
+ foreach(D option in (System.Collections.IEnumerable)item["choices"]){
+ var set=(D)option["set"];var choice=new ComboBoxItem{Content=Local((string)option["label"]),Tag=set};c.Items.Add(choice);
+ if(set.All(v=>value(v.Key)==v.Value.ToString()))c.SelectedItem=choice;}
+ if(c.SelectedIndex<0){var first=(D)((ComboBoxItem)c.Items[0]).Tag;c.SelectedIndex=c.Items.Add(new ComboBoxItem{Content="保留当前 · "+value(first.Keys.First())});}
+ initial[c]=c.SelectedIndex;}MakePanes(text);}
+ static bool Dirty(){return staged.Count>0||initial.Any(v=>v.Key.SelectedIndex!=v.Value);}
+ static void Idle(){if(busy||Process.GetProcessesByName("savagewind").Length>0||Process.GetProcessesByName("Savage Wind Configuration").Length>0)throw new Exception("请等操作结束，并先退出游戏和原版设置。");}
+ static void Save(){
+ if(!Dirty())return;Idle();string text=Config();
+ foreach(var v in initial.Where(x=>x.Key.SelectedIndex!=x.Value)){
+ var set=(D)((ComboBoxItem)v.Key.SelectedItem).Tag;if(set==null)continue;
+ foreach(var kv in set){var line=kv.Key+" = "+kv.Value;var pattern=Pattern(kv.Key);
+ text=Regex.IsMatch(text,pattern)?Regex.Replace(text,pattern,m=>line):text+"\r\n"+line+"\r\n";}}
+ foreach(var edit in staged){
+ if(!Regex.IsMatch(text,Pattern(edit.Key)))throw new Exception("配置发生变化，请撤销后再试。");
+ text=Regex.Replace(text,Pattern(edit.Key),m=>edit.Key+" = "+edit.Value);}
+ string tmp=ini+".manager.tmp";File.WriteAllText(tmp,text,new System.Text.UTF8Encoding(false));
+ if(File.Exists(ini))File.Replace(tmp,ini,ini+".manager.bak");else File.Move(tmp,ini);Settings();}
+ static Brush ColorOf(string s){return (Brush)new BrushConverter().ConvertFromString(s);}
+
+ static string[] titles={"首页","画面","模组","游戏文件","存档","更新与回滚","游戏","操作","音频","语言","amiibo","常规"};
+ static string[] icons={"f015","f108","f12e","f07b","f0c7","f021","f11b","f1de","f028","f0ac","f005","f013"};
+ static Dictionary<int,Button> nav=new Dictionary<int,Button>();
+ static bool modern,testing;
+ static int active;
+ static TextBox log;
+ static WrapPanel actions;
+ static string updater="SW Update.exe", sw="savagewind.exe";
+ static void Init(){
+ Find<Image>("Brand").Source=new BitmapImage(new Uri(P.Combine(home,"wordmark.png")));modern=build.StartsWith("0.7.");log=Find<TextBox>("Output");actions=Find<WrapPanel>("Actions");
+ var side=Find<StackPanel>("Sidebar");
+ var glyph=new GlyphTypeface(new Uri(P.Combine(home,"icons.ttf")));
+ foreach(int j in new[]{0,3,4,2,5,6,7,1,8,9,10,11}){
+ int i=j;if(i==6)side.Children.Add(new TextBlock{Text="设置",Margin=new Thickness(12,18,0,6),Foreground=Brushes.Gray});
+ var row=new StackPanel{Orientation=Orientation.Horizontal,Width=128};
+ var outline=glyph.GetGlyphOutline(glyph.CharacterToGlyphMap[Convert.ToInt32(icons[i],16)],16,16);
+ row.Children.Add(new System.Windows.Shapes.Path{Data=outline,Stretch=Stretch.Uniform,Fill=ColorOf("#B6D8F2"),Width=16,Height=16,Margin=new Thickness(0,0,13,0),VerticalAlignment=VerticalAlignment.Center});
+ row.Children.Add(new TextBlock{Text=titles[i]});var btn=new Button{Content=row,Margin=new Thickness(0,1,0,1),Padding=new Thickness(4,9,4,9)};
+ btn.Click+=(a,b)=>Guard(()=>Page(i));side.Children.Add(btn);nav[i]=btn;}
+ Find<Border>("Banner").Background=new ImageBrush(new BitmapImage(new Uri(P.Combine(home,"native-full.png")))){Viewbox=new Rect(.235,.115,.718,.255),Stretch=Stretch.Fill};
+ ButtonAction("Native",()=>External(false));ButtonAction("HomePlay",()=>External(true));ButtonAction("QuickMods",()=>Page(2));
+ }
+ static void Card(string label,int dest){
+ var row=new DockPanel{Margin=new Thickness(2,7,2,7)};
+ var btn=new Button{Content=titles[dest],Width=120,Padding=new Thickness(8)};btn.Click+=(a,b)=>Guard(()=>Page(dest));DockPanel.SetDock(btn,Dock.Right);row.Children.Add(btn);
+ row.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,ToolTip=label});
+ Find<StackPanel>("Cards").Children.Add(row);}
+ static void Add(string title,Action click){
+ var b=new Button{Content=title,Margin=new Thickness(0,0,8,8)};b.Click+=(a,e)=>Guard(click);actions.Children.Add(b);}
+ static bool Confirm(string s){return MessageBox.Show(win,s,"Savage Wind",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;}
+ static void Clean(){
+ Idle();if(apply.IsEnabled||current.Length!=0||Pending())throw new Exception("请先在模组页关闭全部模组并应用，恢复原版后再继续。");
+ if(Dirty())throw new Exception("请先保存设置。");}
+ static string Quote(string s){if(s.Contains("\"")||s.Contains("\n")||s.EndsWith("\\"))throw new Exception("输入无效");return "\""+s+"\"";}
+ static async void RunTool(string tool,string args,Action<string> done=null,bool visible=false){
+ if(busy)return;
+ try{
+ Idle();if(Dirty())throw new Exception("请先保存设置。");
+ busy=true;win.IsEnabled=false;log.Text="正在执行 "+tool+" "+args+"\n";status.Text="正在执行，完成前请勿关闭…";
+ var si=new ProcessStartInfo(P.Combine(root,tool),args){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=!visible,RedirectStandardOutput=!visible,RedirectStandardError=!visible};
+ if(!visible){si.StandardOutputEncoding=System.Text.Encoding.UTF8;si.StandardErrorEncoding=System.Text.Encoding.UTF8;}
+ string output=await Task.Run(()=>{
+ using(var p=Process.Start(si)){
+ var result=new System.Text.StringBuilder();string err="";
+ if(!visible){
+ var errors=p.StandardError.ReadToEndAsync();
+ string line;while((line=p.StandardOutput.ReadLine())!=null){
+ string s=line;result.AppendLine(s);
+ win.Dispatcher.Invoke(new Action(()=>{if(log.Text.Length>64000)log.Clear();log.AppendText(s+"\n");log.ScrollToEnd();}));}
+ err=errors.Result;}
+ p.WaitForExit();if(p.ExitCode!=0)throw new Exception("退出码 "+p.ExitCode+"\n"+err.Substring(Math.Max(0,err.Length-1600)));
+ return result.ToString();}});
+ if(done!=null)done(output);else log.AppendText("\n操作结束。");
+ }catch(Exception e){log.AppendText("\n"+e.Message);MessageBox.Show(e.Message,"操作未完成");}
+ finally{busy=false;win.IsEnabled=true;Update();if(VersionOf(root)!=build){MessageBox.Show("游戏版本已变化，请重新打开管理器。");win.Close();}}}
+ static string offered;
+ static void CheckUpdate(){
+ offered=null;string p=P.Combine(home,"update-"+Guid.NewGuid()+".txt");
+ RunTool(updater,"--check --out "+Quote(p),s=>{
+ string r=File.ReadAllText(p);File.Delete(p);
+ if(r.Contains("status=available"))offered=Regex.Match(r,@"(?m)^version=(.+)$").Groups[1].Value.Trim();
+ log.Text=(r.Contains("status=available")?"发现新版本":r.Contains("status=current")?"已是当前渠道最新版本":"更新检查未完成")+"\n\n"+r;});}
+ 
+ static void Handoff(string arg,string test=null){
+ string path=P.Combine(root,updater);
+ if(!File.Exists(path))throw new FileNotFoundException("找不到官方更新器",path);
+ string script=@"
+$ErrorActionPreference='Stop'
+$d=$env:SW_HANDOFF_ROOT
+$test=$env:SW_HANDOFF_TEST
+try {
+ $parent=Get-Process -Id ([int]$env:SW_HANDOFF_PID) -ErrorAction SilentlyContinue
+ if($parent -and !$parent.WaitForExit(30000)){throw '管理器尚未退出，已停止更新。'}
+ $cmd=[Diagnostics.ProcessStartInfo]::new((Join-Path $d 'SW Update.exe'),$env:SW_HANDOFF_ARG)
+ $cmd.WorkingDirectory=$d
+ $cmd.UseShellExecute=$false
+ $p=[Diagnostics.Process]::Start($cmd)
+ $p.WaitForExit()
+ $rc=$p.ExitCode
+ if(!$test){
+   Start-Sleep -Milliseconds 800
+   do {
+     $running=@(Get-Process -Name 'Savage Wind Configuration','savagewind','SW Update' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and [IO.Path]::GetDirectoryName($_.Path) -eq $d })
+     if($running.Count){Start-Sleep -Seconds 1}
+   } while($running.Count)
+ }
+ $manager=Join-Path $d '模组管理器.exe'
+ $next=[Diagnostics.ProcessStartInfo]::new($manager)
+ $next.WorkingDirectory=$d
+ $next.UseShellExecute=$false
+ if($test){$next.Arguments='--check '+[char]34+$test+[char]34}
+ foreach($k in @('SW_HANDOFF_PID','SW_HANDOFF_TEST','SW_HANDOFF_ARG','SW_HANDOFF_ROOT')){$next.EnvironmentVariables.Remove($k)}
+ if(!(Get-Process -Name '模组管理器' -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $manager})){
+   $child=[Diagnostics.Process]::Start($next)
+   if($test){$child.WaitForExit();[IO.File]::WriteAllText((Join-Path $test 'result.txt'),('updater='+$rc+' manager='+$child.ExitCode))}
+ }
+} catch {
+ if($test){[IO.File]::WriteAllText((Join-Path $test 'result.txt'),$_.ToString())}
+ else {Add-Type -AssemblyName PresentationFramework;[System.Windows.MessageBox]::Show($_.ToString(),'更新交接未完成')}
+}";
+ var psi=new ProcessStartInfo(P.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),"-NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script))){WorkingDirectory=Environment.SystemDirectory,UseShellExecute=false,CreateNoWindow=true};
+ psi.EnvironmentVariables["SW_HANDOFF_PID"]=Process.GetCurrentProcess().Id.ToString();
+ psi.EnvironmentVariables["SW_HANDOFF_ROOT"]=root;
+ psi.EnvironmentVariables["SW_HANDOFF_ARG"]=arg;
+ psi.EnvironmentVariables["SW_HANDOFF_TEST"]=test??"";
+ Process.Start(psi);
+ if(test==null)win.Close();
+ }
+
+ static void Maintenance(string label,string arg){
+ Clean();if(Confirm(label+"当前目录的 Savage Wind？\n"+root+"\n管理器将自动退出。官方工具结束后，若弹出原版配置窗口，请关闭它以返回管理器。更新后可能需要重新编译。"))
+ Handoff(arg);}
+ static void Folder(string name){string p=P.Combine(root,name);if(!Directory.Exists(p))throw new Exception("目录不存在 "+p);Process.Start("explorer.exe",Quote(p));}
+
+ static Dictionary<string,string> staged=new Dictionary<string,string>();
+ static Dictionary<int,StackPanel> panes=new Dictionary<int,StackPanel>();
+ static System.Globalization.CultureInfo inv=System.Globalization.CultureInfo.InvariantCulture;
+ static void Section(StackPanel p,string name){
+ p.Children.Add(new TextBlock{Text=name,FontWeight=FontWeights.SemiBold,Foreground=ColorOf("#81C9FF"),Margin=new Thickness(4,14,0,8)});}
+ static void Row(StackPanel p,string label,FrameworkElement control){
+ var r=new DockPanel();control.VerticalAlignment=VerticalAlignment.Center;DockPanel.SetDock(control,Dock.Right);r.Children.Add(control);
+ r.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,12,0)});
+ p.Children.Add(new Border{Background=ColorOf("#212429"),CornerRadius=new CornerRadius(5),MinHeight=49,Padding=new Thickness(16,7,14,7),Margin=new Thickness(0,0,6,3),Child=r});}
+ static void LinkRow(int i,string label,string button,Action fn){
+ var b=new Button{Content=button,Width=174,Padding=new Thickness(8)};b.Click+=(a,e)=>Guard(fn);Row(panes[i],label,b);}
+ static void ShowPane(int i){
+ Find<TextBlock>("PaneTitle").Text=titles[i];var view=Find<ScrollViewer>("SettingsView");view.Content=panes[i];view.ScrollToTop();}
+ static void MakePanes(string text){
+ staged.Clear();panes.Clear();foreach(int i in new[]{1,6,7,8,9,10,11})panes[i]=new StackPanel();
+ Section(panes[1],"显示与画质");LinkRow(1,"原版画质预设、显存估算、光追与 HDR","完整原版画面",()=>NativePane());Section(panes[7],"按键与提示");
+ LinkRow(7,"简易 / 高级映射、体感与神庙拖动","完整原版操作",()=>NativePane());
+ foreach(var combo in initial.Keys){
+ var row=(DockPanel)combo.Parent;string label=((TextBlock)row.Children[1]).Text;row.Children.Remove(combo);
+ combo.Width=230;combo.Margin=new Thickness(0);combo.Foreground=Brushes.White;
+ Row(panes[label=="按键图标"?7:1],label,combo);}
+ LinkRow(10,"读取设备与标签","原版读取设置 ↗",()=>External(false));
+ LinkRow(10,"本地 amiibo 文件","打开文件夹",()=>Folder("amiibo"));
+ LinkRow(11,"游戏安装位置","打开游戏目录",()=>Folder(""));
+ LinkRow(11,"更新与回滚","管理版本",()=>Page(5));
+ LinkRow(11,"启动选项与高级配置","打开原版配置 ↗",()=>External(false));
+ int page=0;
+ foreach(string line in File.ReadAllLines(P.Combine(home,"fields.txt"))){
+ if(string.IsNullOrWhiteSpace(line))continue;
+ var a=line.Split(' ');int number;
+ if(int.TryParse(a[0],out number)){page=number;Section(panes[page],a[1]);continue;}
+ string key=a[0];var match=Regex.Match(text,Pattern(key));string old=match.Groups[1].Value.Trim();
+ Action<string> set=v=>{if(v==old)staged.Remove(key);else staged[key]=v;Mark();};
+ FrameworkElement control;
+ if(!match.Success)control=new TextBlock{Text="此版本配置未提供",Foreground=Brushes.Gray};
+ else if(a.Length==2){
+ var b=new Button{Width=66,Padding=new Thickness(3)};
+ bool on=old!="0"&&old!="off";bool prior=on;
+ Action paint=()=>{b.Background=ColorOf(on?"#0077CB":"#434950");b.Content=on?"开   ●":"●   关";};
+ paint();b.Click+=(sender,e)=>{on=!on;paint();set(on==prior?old:on?"1":"0");};control=b;}
+ else if(a.Length==3&&!a[2].Contains(":")){
+ var parts=a[2].Split('/');double val;
+ if(!double.TryParse(old,System.Globalization.NumberStyles.Float,inv,out val)){Row(panes[page],a[1],new TextBlock{Text="沿用游戏当前值"});continue;}
+ double step=double.Parse(parts[2],inv);
+ var bar=new Slider{Width=188,Minimum=Math.Min(val,double.Parse(parts[0],inv)),Maximum=Math.Max(val,double.Parse(parts[1],inv)),TickFrequency=step,SmallChange=step,LargeChange=step*5,IsSnapToTickEnabled=true,IsMoveToPointEnabled=true,Value=val,VerticalAlignment=VerticalAlignment.Center};
+ var readout=new TextBlock{Width=72,TextAlignment=TextAlignment.Right,VerticalAlignment=VerticalAlignment.Center,Foreground=ColorOf("#94D4FF")};
+ Func<double,string> format=x=>parts[3]=="vol"?Math.Round(x*100)+"%":x.ToString("0.##",inv)+parts[3];
+ readout.Text=format(val);bar.ValueChanged+=(sender,e)=>{readout.Text=format(bar.Value);set(Math.Abs(bar.Value-val)<.00001?old:bar.Value.ToString("0.##",inv));};
+ var group=new StackPanel{Orientation=Orientation.Horizontal};group.Children.Add(bar);group.Children.Add(readout);control=group;}
+ else{
+ var box=new ComboBox{Width=230};
+ foreach(var option in a.Skip(2)){var entry=option.Split(':');var item=new ComboBoxItem{Content=entry[1],Tag=entry[0]};box.Items.Add(item);if(entry[0]==old)box.SelectedItem=item;}
+ if(box.SelectedIndex<0)box.SelectedIndex=box.Items.Add(new ComboBoxItem{Content="保留当前设置",Tag=old});
+ box.SelectionChanged+=(sender,e)=>set((string)((ComboBoxItem)box.SelectedItem).Tag);control=box;}
+ System.Windows.Automation.AutomationProperties.SetName(control,a[1]);Row(panes[page],a[1],control);}
+ foreach(var c in initial.Keys)c.SelectionChanged+=(a,e)=>Mark();
+ if(panes.ContainsKey(active))ShowPane(active);Mark();}
+ static void Mark(){Find<Button>("Save").Content=Dirty()?"保存全部更改":"保存设置";Find<Button>("UndoSettings").IsEnabled=Dirty();}
+
+
+ static ScrollViewer slots;
+ static string BackupRoot(){return P.Combine(home,"SaveBackups");}
+ static string SlotId(string file){return file.Substring(root.Length+1).Replace("\\game_data.sav","");}
+ static string BackupDir(string file){return P.Combine(BackupRoot(),SlotId(file));}
+ static int Validate(byte[] before,byte[] after){
+ if(before.Length<896976||before.Length>1500000||before.Length!=after.Length||BitConverter.ToUInt32(before,4)!=uint.MaxValue||!before.Take(12).SequenceEqual(after.Take(12)))throw new Exception("存档大小或文件头不匹配，已停止。");
+ int changed=0;
+ for(int i=12;i<before.Length;i+=8){
+ if(i+8>before.Length){if(!before.Skip(i).SequenceEqual(after.Skip(i)))throw new Exception("文件尾改变。");break;}
+ if(BitConverter.ToUInt32(before,i)!=BitConverter.ToUInt32(after,i))throw new Exception("存档字段结构改变，已停止。");
+ if(BitConverter.ToUInt32(before,i+4)!=BitConverter.ToUInt32(after,i+4))changed++;}
+ return changed;}
+ static string Commit(string file,byte[] before,byte[] after,string dir){
+ Validate(before,after);Directory.CreateDirectory(dir);
+ string id=DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff")+"-"+Guid.NewGuid().ToString("N").Substring(0,6);
+ string backup=P.Combine(dir,id+".sav"),tmp=file+"."+id+".tmp";
+ try{
+ using(var f=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){f.Write(after,0,after.Length);f.Flush(true);}
+ using(var lockFile=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete)){
+ if(!File.ReadAllBytes(file).SequenceEqual(before))throw new Exception("原档已变化，请刷新后重试。");
+ File.Replace(tmp,file,backup);}
+ return backup;
+ }finally{if(File.Exists(tmp))File.Delete(tmp);}}
+ static void WriteSlot(string file,byte[] before,byte[] after){
+ int n=Validate(before,after);
+ if(n==0){MessageBox.Show(win,"内容没有变化，原档未写入。");return;}
+ if(!Confirm("写回 "+SlotId(file)+" ？\n变更 "+n+" 个数据值。将备份当前 game_data.sav，保留原缩略图与存档列表信息。"))return;
+ Idle();string backup=Commit(file,before,after,BackupDir(file));
+ MessageBox.Show(win,"已写回，原档备份在\n"+backup);}
+
+ static string trialPath;
+ static int trialResult=3;
+ static void EditSlot(string file){Guard(()=>{
+ if(trialPath==null)Idle();
+ byte[] before=File.ReadAllBytes(file);Validate(before,before);
+ string dir=P.Combine(home,"SaveEditor");
+ var type=System.Reflection.Assembly.LoadFrom(P.Combine(dir,"Inline.dll")).GetType("InlineEditor",true);
+ var view=(FrameworkElement)Activator.CreateInstance(type);
+ var grid=(Grid)win.Content;
+ var old=grid.Children.Cast<UIElement>().ToList();
+ var page=new DockPanel{Background=ColorOf("#16181C")};Grid.SetRowSpan(page,3);
+ var top=new DockPanel{Margin=new Thickness(16,10,16,10)};DockPanel.SetDock(top,Dock.Top);page.Children.Add(top);
+ var back=new Button{Content="←  返回档位"};top.Children.Add(back);
+ var commit=new Button{Content="提交修改",Background=ColorOf("#087AD5"),IsEnabled=false};DockPanel.SetDock(commit,Dock.Right);top.Children.Add(commit);
+ var title=new TextBlock{Text="存档编辑    ·    "+(trialPath==null?SlotId(file):"测试副本"),Margin=new Thickness(16,0,0,0),VerticalAlignment=VerticalAlignment.Center};top.Children.Add(title);
+ top.Children.Add(new Viewbox{StretchDirection=System.Windows.Controls.StretchDirection.DownOnly,Margin=new Thickness(14,0,14,0),Child=new TextBlock{Text="旷野之息模组管理器 by 冬月爱吃沙丁鱼",FontFamily=new FontFamily("Georgia, SimSun"),FontWeight=FontWeights.Bold,FontSize=19,Foreground=Brushes.White}});
+ var bottom=new DockPanel{Margin=new Thickness(16,9,16,9)};DockPanel.SetDock(bottom,Dock.Bottom);page.Children.Add(bottom);
+ var yes=new Button{Visibility=Visibility.Collapsed,Background=ColorOf("#087AD5")};
+ var no=new Button{Content="继续编辑",Visibility=Visibility.Collapsed,Margin=new Thickness(8,0,8,0)};
+ foreach(var btn in new[]{yes,no}){DockPanel.SetDock(btn,Dock.Right);bottom.Children.Add(btn);}
+ var hint=new TextBlock{Text="正在读取本地存档…",VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap,Foreground=ColorOf("#BCD6ED"),MaxHeight=90};bottom.Children.Add(hint);
+ page.Children.Add(view);
+ bool loaded=false,closed=false;Action choice=null;
+ Action leave=()=>{closed=true;((IDisposable)view).Dispose();grid.Children.Remove(page);foreach(var el in old)el.Visibility=Visibility.Visible;busy=false;Update();Page(4);if(trialPath!=null)Application.Current.Shutdown();};
+ Action reset=()=>{choice=null;yes.Visibility=no.Visibility=Visibility.Collapsed;back.IsEnabled=view.IsEnabled=true;commit.IsEnabled=loaded;hint.Text="正在编辑本地副本。确认写回时自动备份原档。";};
+ Action<string> error=msg=>{if(closed)return;reset();hint.Text=msg;hint.ToolTip=msg;if(trialPath!=null){File.WriteAllText(trialPath+".error",msg);win.Dispatcher.BeginInvoke(leave);}};
+ Action<string,string,Action> ask=(message,label,fn)=>{choice=fn;hint.Text=message;yes.Content=label;yes.Visibility=no.Visibility=Visibility.Visible;view.IsEnabled=commit.IsEnabled=back.IsEnabled=false;no.Focus();};
+ yes.Click+=(a,b)=>{try{choice();}catch(Exception ex){error(ex.Message);}};
+ no.Click+=(a,b)=>reset();
+ back.Click+=(a,b)=>{if(!loaded)leave();else ask("返回档位列表将放弃尚未写回的修改。","放弃并返回",leave);};
+ commit.Click+=(a,b)=>{commit.IsEnabled=false;try{type.GetMethod("Submit").Invoke(view,null);}catch(Exception ex){error(ex.Message);}};
+ Action<byte[]> save=data=>{if(closed||choice!=null)return;try{
+ int changed=Validate(before,data);
+ if(trialPath!=null){File.WriteAllBytes(trialPath+".output",data);trialResult=changed==1?0:4;leave();return;}
+ if(changed==0){reset();hint.Text="没有检测到修改，原档未写入。";return;}
+ ask("将改动 "+changed+" 个数据值，原档会自动备份。确认写回此档位？","确认写回",()=>{
+ busy=false;try{Idle();Commit(file,before,data,BackupDir(file));}finally{busy=true;}
+ leave();status.Text="已备份并写回 "+SlotId(file);});
+ }catch(Exception ex){error(ex.Message);}};
+ Action ready=()=>{if(closed)return;loaded=true;reset();};
+ view.Loaded+=(a,b)=>{try{type.GetMethod("Open").Invoke(view,new object[]{dir,before,save,ready,error,trialPath==null?"":"edit"});}catch(Exception ex){error(ex.ToString());}};
+ busy=true;foreach(var el in old)el.Visibility=Visibility.Collapsed;grid.Children.Add(page);
+ });}
+
+ static void RestoreSlot(string file){
+ Idle();string dir=BackupDir(file);
+ var dlg=new Microsoft.Win32.OpenFileDialog{Title="选择此档位的编辑备份",InitialDirectory=dir,Filter="存档备份|*.sav"};
+ if(dlg.ShowDialog()!=true)return;
+ if(!string.Equals(P.GetDirectoryName(dlg.FileName),dir,StringComparison.OrdinalIgnoreCase))throw new Exception("请选择此档位自己的备份。");
+ WriteSlot(file,File.ReadAllBytes(file),File.ReadAllBytes(dlg.FileName));Page(4);}
+ static void SlotCards(){
+ var parent=Find<DockPanel>("Tools");
+ var content=new StackPanel();slots=new ScrollViewer{Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+ log.Visibility=Visibility.Collapsed;parent.Children.Add(slots);
+ string baseSave=P.Combine(root,"save");
+ var roots=new List<string>{baseSave};var profiles=P.Combine(root,"save-profiles");
+ if(Directory.Exists(profiles))roots.AddRange(Directory.GetDirectories(profiles));
+ int total=0;
+ foreach(string dir in roots.Where(Directory.Exists)){
+ var files=Directory.GetFiles(dir,"game_data.sav",SearchOption.AllDirectories)
+ .Where(f=>Regex.IsMatch(f.Substring(dir.Length+1),@"^(save\\)?(save_\d+\\)?\d+\\game_data\.sav$",RegexOptions.IgnoreCase))
+ .OrderByDescending(f=>File.GetLastWriteTimeUtc(f)).ToList();
+ if(files.Count==0)continue;total+=files.Count;
+ Section(content,(dir==baseSave?"默认存档":"档案 · "+P.GetFileName(dir))+"    "+files.Count+" 个档位");
+ foreach(string file in files){
+ var row=new DockPanel();string loc=P.GetDirectoryName(file);int index=int.Parse(P.GetFileName(loc));
+ var edit=new Button{Content="编辑",Width=70,Background=ColorOf("#087AD5"),VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(edit,Dock.Right);row.Children.Add(edit);edit.Click+=(a,b)=>EditSlot(file);
+ var restore=new Button{Content="还原",Width=70,Margin=new Thickness(0,0,8,0),VerticalAlignment=VerticalAlignment.Center,IsEnabled=Directory.Exists(BackupDir(file))&&Directory.GetFiles(BackupDir(file),"*.sav").Length>0};
+ DockPanel.SetDock(restore,Dock.Right);row.Children.Add(restore);restore.Click+=(a,b)=>Guard(()=>RestoreSlot(file));
+ string jpg=P.Combine(loc,"caption.jpg");
+ if(File.Exists(jpg))try{
+ var img=new BitmapImage();img.BeginInit();img.CacheOption=BitmapCacheOption.OnLoad;img.DecodePixelWidth=240;img.StreamSource=new MemoryStream(File.ReadAllBytes(jpg));img.EndInit();row.Children.Add(new Image{Source=img,Width=120,Height=68,Stretch=Stretch.UniformToFill,Margin=new Thickness(0,0,15,0)});}catch{}
+ var info=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
+ info.Children.Add(new TextBlock{Text=(index<6?"普通模式":index<8?"大师模式":"存档")+"    ·    档位 "+index,FontWeight=FontWeights.SemiBold});
+ info.Children.Add(new TextBlock{Text="文件时间  "+File.GetLastWriteTime(file).ToString("yyyy-MM-dd  HH:mm:ss"),Foreground=ColorOf("#BCC7D4"),Margin=new Thickness(0,4,0,2)});
+ info.Children.Add(new TextBlock{Text=SlotId(file),TextTrimming=TextTrimming.CharacterEllipsis,Foreground=ColorOf("#8FB2CF"),FontSize=12});
+ row.Children.Add(info);content.Children.Add(new Border{Child=row,ToolTip=file,Padding=new Thickness(10),Background=ColorOf("#212429"),CornerRadius=new CornerRadius(7),Margin=new Thickness(0,0,7,6)});}}
+ if(total==0)Section(content,"未发现可编辑档位，请先在游戏内保存。");}
+ static void SlotTest(string dir){
+ var p=P.Combine(dir,"slot-test.sav");var src=File.ReadAllBytes(P.Combine(dir,"edtest/input.sav"));var dst=File.ReadAllBytes(P.Combine(dir,"edtest/edited.sav"));
+ File.WriteAllBytes(p,src);var backup=Commit(p,src,dst,dir);
+ if(!File.ReadAllBytes(backup).SequenceEqual(src)||!File.ReadAllBytes(p).SequenceEqual(dst))throw new Exception("backup");
+ bool blocked=false;try{Commit(p,src,dst,dir);}catch{blocked=true;}if(!blocked)throw new Exception("stale");
+ var second=Commit(p,dst,src,dir);if(!File.ReadAllBytes(p).SequenceEqual(src))throw new Exception("restore");
+ File.Delete(second);File.Delete(backup);File.Delete(p);}
+
+
+ [System.Runtime.InteropServices.DllImport("user32.dll",SetLastError=true)]static extern IntPtr SetParent(IntPtr child,IntPtr parent);
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern IntPtr GetParent(IntPtr hwnd);
+ [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")]static extern IntPtr Style(IntPtr hwnd,int field);
+ [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SetWindowLongPtrW")]static extern IntPtr StyleSet(IntPtr hwnd,int field,IntPtr val);
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int w,int h,uint flags);
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool PostMessage(IntPtr wnd,uint msg,IntPtr wp,IntPtr lp);
+ static async void NativePane(string test=null){
+ if(busy)return;
+ var grid=(Grid)win.Content;var old=grid.Children.Cast<UIElement>().ToList();
+ var page=new DockPanel();var bar=new DockPanel{Margin=new Thickness(12,6,12,6)};DockPanel.SetDock(bar,Dock.Top);page.Children.Add(bar);
+ var back=new Button{Content="完成并返回",Padding=new Thickness(16,6,16,6)};bar.Children.Add(back);
+ bar.Children.Add(new TextBlock{Text="完整原版设置    ·    使用游戏自身的预设、显存估算和手柄按键识别",Margin=new Thickness(16,0,0,0),VerticalAlignment=VerticalAlignment.Center});
+ var host=new System.Windows.Forms.Integration.WindowsFormsHost();
+ var panel=new System.Windows.Forms.Panel();host.Child=panel;page.Children.Add(host);
+ Process proc=null;IntPtr wnd=IntPtr.Zero;
+ try{
+ Idle();if(Dirty()||apply.IsEnabled)throw new Exception("请先保存设置并应用或撤销待处理的模组更改。");
+ busy=true;Grid.SetRowSpan(page,3);foreach(var el in old)el.Visibility=Visibility.Collapsed;grid.Children.Add(page);
+ var si=new ProcessStartInfo(P.Combine(root,"savagewind.exe"),"--config"){WorkingDirectory=root,UseShellExecute=false};
+ si.EnvironmentVariables.Remove("SAVAGEWIND_NO_LAUNCHER");
+ if(test!=null){si.EnvironmentVariables["SAVAGEWIND_SETTINGS"]=P.Combine(test,"native-test.ini");si.EnvironmentVariables["SAVAGEWIND_SAVE_DIR"]=P.Combine(test,"save");}
+ proc=Process.Start(si);
+ back.Click+=(a,b)=>{if(wnd!=IntPtr.Zero)PostMessage(wnd,16,IntPtr.Zero,IntPtr.Zero);else if(!proc.HasExited)proc.CloseMainWindow();};
+ for(int i=0;i<200&&!proc.HasExited;i++){proc.Refresh();wnd=proc.MainWindowHandle;if(wnd!=IntPtr.Zero&&i>20)break;await Task.Delay(100);}
+ if(wnd==IntPtr.Zero)throw new Exception("未找到可嵌入的原版配置窗口。");
+ long style=0;IntPtr panelHandle=panel.Handle;
+ for(int attempt=0;attempt<25&&!proc.HasExited;attempt++){
+ proc.Refresh();var candidate=proc.MainWindowHandle;if(candidate!=IntPtr.Zero)wnd=candidate;
+ style=Style(wnd,-16).ToInt64();SetParent(wnd,panelHandle);StyleSet(wnd,-16,new IntPtr((style&~0x80CF0000L)|0x40000000L));
+ if(GetParent(wnd)==panelHandle)break;StyleSet(wnd,-16,new IntPtr(style));await Task.Delay(180);}
+ if(GetParent(wnd)!=panelHandle){
+ if(test!=null){File.WriteAllText(P.Combine(test,"native-fallback.txt"),proc.MainWindowTitle);proc.CloseMainWindow();}
+ else{back.Content="关闭原版配置并返回";bar.Children.Add(new TextBlock{Text="此版本使用原版独立窗口。"});}
+ await Task.Run(()=>proc.WaitForExit());return;}
+ Action resize=()=>SetWindowPos(wnd,IntPtr.Zero,0,0,Math.Max(1,panel.ClientSize.Width),Math.Max(1,panel.ClientSize.Height),0x64);
+ panel.Resize+=(a,b)=>resize();resize();
+ if(test!=null){await Task.Delay(1500);File.WriteAllText(P.Combine(test,"native-ok.txt"),"attached "+panel.ClientSize);PostMessage(wnd,16,IntPtr.Zero,IntPtr.Zero);}
+ await Task.Run(()=>proc.WaitForExit());
+ }catch(Exception ex){if(test!=null)File.WriteAllText(P.Combine(test,"native-error.txt"),ex.ToString());else MessageBox.Show(win,ex.Message);}
+ finally{if(proc!=null){if(!proc.HasExited)proc.CloseMainWindow();proc.Dispose();}
+ grid.Children.Remove(page);host.Dispose();foreach(var el in old)el.Visibility=Visibility.Visible;
+ busy=false;if(test!=null)Application.Current.Shutdown();else Guard(()=>{Settings();Page(active);Update();});}}
+
+
+ static void Page(int i){
+ if(slots!=null){Find<DockPanel>("Tools").Children.Remove(slots);slots=null;log.Visibility=Visibility.Visible;}
+
+ active=i;
+ foreach(var pair in nav){pair.Value.Background=ColorOf(pair.Key==i?"#292D33":"#101114");pair.Value.Foreground=ColorOf(pair.Key==i?"#71C7FF":"#D2D6DC");}
+ for(int j=0;j<4;j++)Find<FrameworkElement>(new[]{"Hero","Settings","Collection","Tools"}[j]).Visibility=j==(i>=6?1:Math.Min(i,3))?Visibility.Visible:Visibility.Collapsed;
+ if(i==0){
+ Find<StackPanel>("Cards").Children.Clear();
+ Card(File.Exists(P.Combine(root,"extracted/swgame.dll"))?"●    检测到游戏代码    ·    "+(Directory.Exists(P.Combine(root,"extracted/aoc1"))?"已检测到 DLC":"未检测到 DLC"):"○    游戏代码待编译",3);
+ Card("↑    Savage Wind   "+build,5);Card("◆    "+(current.Length==0?"未启用模组":string.Join(" + ",current)),2);return;}
+ if(panes.ContainsKey(i)){ShowPane(i);return;}if(i<3)return;
+ actions.Children.Clear();log.Clear();Find<TextBlock>("Heading").Text=titles[i];
+ string hint="";
+ if(i==5){
+ hint="更新整个 Savage Wind 程序包，包括原版启动器。检查不会安装。更新、回滚前请先恢复原版模组状态。";
+ Add("管理器在线更新",ManagerOnline);Add("检查游戏更新",CheckUpdate);Add("安装更新",()=>{if(string.IsNullOrEmpty(offered))throw new Exception("请先检查更新。");Maintenance("上次检查可用版本 "+offered+"。官方工具会重新检查最新版本。\n从 "+build+" 升级", "--apply");});Add("官方更新器 ↗",()=>Maintenance("打开官方更新器，管理",""));Add("回滚上一版本",()=>Maintenance("回滚","--rollback"));Add("恢复中断的更新",()=>Maintenance("恢复","--recover"));
+ log.Text="当前版本   "+build+"\n游戏目录   "+root;}
+ else if(i==3){
+ hint="使用此版本随附的工具，从当前 extracted 重新构建游戏代码。导入新游戏文件请打开原版配置。";
+ Add("资源目录",()=>Folder("extracted"));Add("原版文件管理 ↗",()=>{Clean();External(false);});
+ if(modern){Add("游戏状态",()=>RunTool(sw,"status"));Add("完整校验",()=>{Clean();RunTool(sw,"verify");});
+ Add("编译游戏",()=>{Clean();if(!File.Exists(P.Combine(root,"extracted/exefs/main"))||!Directory.Exists(P.Combine(root,"extracted/romfs")))throw new Exception("缺少已解包的游戏文件，请在原版文件管理中导入。");if(Confirm("从本目录 extracted 编译游戏代码？请保持窗口打开。"))RunTool(sw,"setup --json");});
+ Add("着色器状态",()=>RunTool(sw,"shaders"));Add("预编译着色器",()=>{Clean();if(Confirm("开始预编译着色器？"))RunTool(sw,"precompile-shaders");});}
+ else {Add("编译游戏 ↗",()=>{Clean();External(false);});hint="编译由当前版本的原版游戏文件页执行。";}}
+ else if(i==4){
+ hint="选择档位编辑副本。确认写回前会自动备份，游戏运行时无法编辑。";
+ Add("刷新",()=>Page(4));Add("存档目录",()=>Folder("save"));Add("原版存档管理 ↗",()=>External(false));
+ if(modern){foreach(var pair in new[]{"档案列表|saves list","查看备份|saves backups","备份当前档案|saves backup"}){var parts=pair.Split('|');Add(parts[0],()=>RunTool(sw,parts[1],msg=>MessageBox.Show(win,msg,parts[0])));}}
+ SlotCards();}
+ Find<TextBlock>("Hint").Text=hint;}
+
+
+ static void Guard(Action fn){try{fn();}catch(Exception e){MessageBox.Show(win,e.Message,"操作未完成");}}
+ static void ButtonAction(string key,Action fn){Find<Button>(key).Click+=(a,b)=>Guard(fn);}
+ static Process Start(string n,string args){
+ var info=new ProcessStartInfo(P.Combine(root,n),args){WorkingDirectory=root,UseShellExecute=false};
+ if(args=="--game")info.EnvironmentVariables["SAVAGEWIND_NO_LAUNCHER"]="1";
+ return Process.Start(info);}
+ static async void External(bool game){
+ try{Idle();if(apply.IsEnabled){Page(2);throw new Exception("请先应用模组，或刷新以撤销选择。");}
+ if(!game&&current.Length>0&&!Confirm("当前有模组启用。请仅调整设置，勿在原版窗口更新或重建游戏文件。继续？"))return;Save();busy=true;win.IsEnabled=false;
+ using(var p=Start("savagewind.exe",game?"--game":"--config")){
+ win.WindowState=WindowState.Minimized;await Task.Run(()=>p.WaitForExit());
+ if(p.ExitCode!=0)throw new Exception("程序异常退出，请检查 "+P.Combine(root,"savagewind.log"));}
+ Settings();}catch(Exception e){MessageBox.Show(e.Message);}finally{busy=false;win.IsEnabled=true;win.WindowState=WindowState.Normal;win.Activate();if(VersionOf(root)!=build){MessageBox.Show("版本已变化，请重新打开管理器。");win.Close();}else Guard(()=>Page(active));}}
+ static async void Import(){
+ try{Idle();if(apply.IsEnabled)throw new Exception("请先应用或刷新当前选择。");
+ var dlg=new Microsoft.Win32.OpenFileDialog{Filter="模组包|*.zip;*.bnp"};
+ if(dlg.ShowDialog()!=true)return;
+ busy=true;win.IsEnabled=false;status.Text="正在导入并检查…";
+ var si=new ProcessStartInfo(P.Combine(home,"python","python.exe"),"\""+P.Combine(home,"import_mod.py")+"\" \""+dlg.FileName+"\""){WorkingDirectory=home,UseShellExecute=false,CreateNoWindow=true};
+ using(var p=Process.Start(si)){await Task.Run(()=>p.WaitForExit());if(p.ExitCode!=0)throw new Exception(File.ReadAllText(P.Combine(home,"import-error.txt")));}
+ MessageBox.Show("已导入。勾选后点击「应用模组」。");}
+ catch(Exception e){MessageBox.Show(e.Message);}finally{if(busy){busy=false;win.IsEnabled=true;Guard(Load);}}}
+ [STAThread]static int Main(string[] args){try{
+ bool test=args.Length>0&&args[0]=="--check";root=root.TrimEnd('\\');build=VersionOf(root);
+ if(build==null)throw new Exception("未识别到 SW 0.6 / 0.7，请确认游戏目录中有 sw-manifest.txt。");
+ if(args.Length==2&&args[0]=="--handoff-test"){Handoff("--check --out "+Quote(P.Combine(args[1],"check.txt")),args[1]);return 0;}bool owned;mutex=new System.Threading.Mutex(true,"Local\\SWCustom"+root.ToLowerInvariant().GetHashCode(),out owned);
+ if(!owned)throw new Exception("该版本的管理器已打开。");
+ ini=P.Combine(root,"savagewind.ini");
+ if(build.StartsWith("0.7.")||File.Exists(P.Combine(home,"library.txt"))){
+ var link=P.Combine(home,"library.txt");
+ mods=File.Exists(link)?P.GetFullPath(P.Combine(root,File.ReadAllText(link).Trim())):P.Combine(home,"Library");
+ if(File.Exists(link)&&File.ReadAllText(link).Trim()!="mods"&&!Directory.Exists(mods))throw new Exception("共享库不存在，请检查 "+link);}
+ Directory.CreateDirectory(mods);Environment.SetEnvironmentVariable("SW_CUSTOM_LIBRARY",mods);
+ using(var f=File.OpenRead(P.Combine(home,"Manager.xaml")))win=(Window)XamlReader.Load(f);
+ win.Icon=BitmapFrame.Create(new Uri(P.Combine(root,"icon.png")));
+ Find<Image>("Logo").Source=new BitmapImage(new Uri(P.Combine(home,"wordmark_config.png")));
+ Find<TextBlock>("BuildInfo").Text="Savage Wind   "+build+"    ·    "+root;
+ Find<TextBlock>("Source").Text=(build.StartsWith("0.7.")?"0.7 自动迁移已验证的 DLL 补丁   ·   ":"全部关闭并应用可恢复原版   ·   ")+mods;
+ list=Find<StackPanel>("List");status=Find<TextBlock>("Status");apply=Find<Button>("Apply");refresh=Find<Button>("Refresh");open=Find<Button>("Open");
+ var versions=Find<ComboBox>("Versions");versions.Foreground=Brushes.White;
+ foreach(var dir in Directory.GetDirectories(P.GetDirectoryName(root))){
+ var v=VersionOf(dir);if(v==null||!File.Exists(P.Combine(dir,"模组管理器.exe")))continue;
+ var entry=new ComboBoxItem{Content="SW "+v.Split(new[]{"-nightly"},StringSplitOptions.None)[0]+"   ·   "+P.GetFileName(dir),Tag=dir,ToolTip=dir+"   "+v};
+ versions.Items.Add(entry);if(dir.Equals(root,StringComparison.OrdinalIgnoreCase))versions.SelectedItem=entry;}
+ int index=versions.SelectedIndex;
+ versions.SelectionChanged+=(a,b)=>{if(versions.SelectedIndex==index)return;
+ string dest=(string)((ComboBoxItem)versions.SelectedItem).Tag;versions.SelectedIndex=index;
+ Guard(()=>{Idle();if(Dirty()||apply.IsEnabled)throw new Exception("请先保存设置并应用或撤销模组更改。");
+ Process.Start(new ProcessStartInfo(P.Combine(dest,"模组管理器.exe")){WorkingDirectory=dest});win.Close();});};
+ testing=test;Init();ButtonAction("UndoSettings",()=>{if(Confirm("撤销所有设置页尚未保存的更改？"))Settings();});
+ ButtonAction("Refresh",Load);ButtonAction("Open",()=>Process.Start("explorer.exe","\""+mods+"\""));
+ ButtonAction("Save",()=>{Save();MessageBox.Show(win,"设置已保存。");});
+ ButtonAction("Play",()=>External(true));ButtonAction("Advanced",()=>NativePane());ButtonAction("Import",Import);
+ ButtonAction("Apply",()=>{Idle();Switch(null,null);});
+ win.Closing+=(a,b)=>{if(busy||((Dirty()||apply.IsEnabled)&&MessageBox.Show(win,"放弃未保存的更改？","退出",MessageBoxButton.YesNo)!=MessageBoxResult.Yes))b.Cancel=true;};
+ Load();Settings();Page(0);
+ if(test){
+ if(File.Exists(P.Combine(args[1],"edtest/edited.sav")))SlotTest(args[1]);if(index<0||initial.Count<8)throw new Exception("version/settings");
+ for(int i=0;i<12;i++){Page(i);var el=(FrameworkElement)win.Content;el.Measure(new Size(1000,640));el.Arrange(new Rect(0,0,1000,640));el.UpdateLayout();
+ var bmp=new RenderTargetBitmap(1000,640,96,96,PixelFormats.Pbgra32);bmp.Render(el);var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));using(var fs=File.Create(P.Combine(args[1],build.Substring(0,3)+i+".png")))enc.Save(fs);}
+ ini=P.Combine(args[1],build.Substring(0,3)+".ini");File.Copy(P.Combine(root,"savagewind.ini"),ini,true);var box=initial.Keys.First();box.SelectedIndex=box.SelectedIndex==0?1:0;Save();
+ string copy=ini;ini=P.Combine(args[1],build.Substring(0,3)+".controls.ini");File.Copy(copy,ini,true);Settings();
+ Func<int,string,FrameworkElement> control=(page,name)=>panes[page].Children.OfType<Border>().Select(b=>((DockPanel)b.Child).Children[0]).OfType<FrameworkElement>().First(el=>System.Windows.Automation.AutomationProperties.GetName(el)==name);
+ Page(7);((Button)control(7,"手柄震动")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+ Page(8);var vol=(Slider)((StackPanel)control(8,"主音量")).Children[0];vol.Value=vol.Value>.5?.37:.85;
+ Page(9);var lang=(ComboBox)control(9,"字幕与界面");lang.SelectedIndex=lang.SelectedIndex==1?0:1;
+ Page(7);if(modern&&Regex.IsMatch(Config(),Pattern("rt"))){Page(1);((Button)control(1,"光线追踪总开关")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Page(6);var popup=(ComboBox)control(6,"成就弹窗样式");popup.SelectedIndex=popup.SelectedIndex==1?0:1;if(staged.Count!=5)throw new Exception("RT / achievements");}else if(staged.Count!=3)throw new Exception("cross-page staging");
+ Save();if(Dirty())throw new Exception("save");
+
+return 0;}
+ if(args.Length==2&&args[0]=="--native-test"){win.ShowInTaskbar=false;win.ShowActivated=false;win.Loaded+=(a,b)=>NativePane(args[1]);new Application().Run(win);return File.Exists(P.Combine(args[1],"native-ok.txt"))?0:1;}
+ if(args.Length==2&&args[0]=="--inline-test"){
+ trialPath=P.Combine(args[1],"input.sav");win.Opacity=0;win.ShowActivated=false;win.ShowInTaskbar=false;
+ win.Loaded+=(a,b)=>EditSlot(trialPath);new Application().Run(win);return trialResult;}
+ win.ContentRendered+=(sender,ev)=>StartupCheck();new Application().Run(win);return 0;
+ }catch(Exception e){if(args.Length>1)File.WriteAllText(P.Combine(args[1],"error.log"),e.ToString());else MessageBox.Show(e.Message,"Savage Wind");return 1;}}
+}
+
+

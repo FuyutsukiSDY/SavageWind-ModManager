@@ -1,0 +1,130 @@
+7 手柄
+button_layout 按键布局 auto:自动 nintendo:Nintendo xbox:Xbox swap_ab:交换A/B swap_xy:交换X/Y gamecube:GameCube
+rumble 手柄震动
+rumble_strength 震动强度 0/100/1/%
+left_stick_deadzone 左摇杆死区 0/40/1/%
+right_stick_deadzone 右摇杆死区 0/40/1/%
+dpad_move 方向键移动
+guide_menu_button 导航键打开菜单
+controller_unfocused 后台接收手柄输入
+menu_xbox_ab 菜单采用Xbox确认键
+prompts_follow 提示跟随输入设备
+menu_wrap 菜单循环选择
+7 鼠标与镜头
+mouse_camera 鼠标控制镜头
+mouse_bow 鼠标瞄准
+mouse_sensitivity 鼠标灵敏度 0.1/10/0.05/×
+mouse_vertical_sensitivity 垂直灵敏度 0.1/3/0.05/×
+mouse_invert_y 反转鼠标纵轴
+pc_cursor 显示鼠标指针
+custom_cursor 自定义指针
+freecam_sticks 摇杆控制自由镜头
+7 体感与按键行为
+pc_gyro 神庙键盘体感
+gyro_scene 神庙机关鼠标拖动
+motion_sensitivity 体感灵敏度 0.1/3/0.05/×
+motion_invert 体感反转 off:关闭 up_down:上下 left_right:左右 both:双轴
+toggle_zl 切换式锁定
+toggle_zr 切换式拉弓
+toggle_sprint 切换式冲刺
+8 声音
+volume 主音量 0/1/0.01/vol
+audio_output 输出模式 stereo:立体声 surround_51:5.1环绕 headphones_3d:耳机3D
+shrine_sensor_volume 神庙感应器音量 0/100/1/%
+reverb 环境混响
+movie_audio 过场动画声音
+mute_unfocused 后台静音
+9 游戏语言
+text_language 字幕与界面 auto:自动 CNzh:简体中文 TWzh:繁体中文 JPja:日语 USen:英语（美国） EUen:英语（欧洲） KRko:韩语 EUde:德语 EUfr:法语 EUes:西班牙语 EUit:意大利语 EUru:俄语 EUnl:荷兰语
+voice_language 配音 auto:自动 JPja:日语 USen:英语 EUde:德语 EUfr:法语 USfr:加拿大法语 EUes:西班牙语 USes:拉美西班牙语 EUit:意大利语 EUru:俄语
+10 扫描与读取
+amiibo_random_uid 随机生成标签编号
+11 启动与维护
+start_in_config 原版启动时打开配置
+start_picture 启动器显示背景
+boot_picture 启动时显示图片
+check_updates 自动检查更新
+save_backups 自动备份存档
+discord_rpc Discord活动状态
+11 菜单
+menu_text_size 菜单字体大小 80/150/5/%
+menu_remember_pos 记住菜单位置
+transparent_gfx_menu 透明画面菜单
+old_ui 使用旧版游戏菜单
+6 游玩体验
+start_at_continue 启动时选中继续
+text_speed 对话速度 normal:普通 fast:快速 instant:即时
+day_cycle_length 昼夜循环时长 1:24分钟 2:48分钟 3:72分钟 4:96分钟
+map_clear_rate 显示地图完成度
+game_speed 游戏速度 50/200/5/%
+quick_drop 快速丢弃
+quick_sort 快速排序
+quick_replace_chests 开宝箱时快速替换
+quick_replace_ground 拾取时快速替换
+camera_keep_stealth 拍照时保持潜行
+6 辅助选项
+infinite_stamina 无限精力
+free_sprint 冲刺不消耗精力
+infinite_arrows 无限箭矢
+no_weapon_wear 装备不消耗耐久
+infinite_rupees 无限卢比
+no_fall_damage 免疫坠落伤害
+god_mode 无敌
+one_hit_kill 一击击败敌人
+rune_no_cd 希卡道具免冷却
+damage_taken 受到伤害 0/300/5/%
+damage_dealt 造成伤害 0/300/5/%
+stamina_drain 精力消耗 0/200/5/%
+weapon_wear 耐久消耗 0/200/5/%
+silent_link 静音行动
+cook_great_success 烹饪大成功
+improved_horse 强化马匹
+show_all_places 显示所有地名
+collectibles_map_koroks 地图标记克洛格
+collectibles_map_shrines 地图标记神庙
+6 成就
+achievements 开启成就
+ach_popup_style 成就弹窗样式 classic:经典 steam:Steam playstation:PlayStation xbox:Xbox
+ach_progress_popups 成就进度提醒
+achievement_rewards 成就奖励
+manual_reward_claim 手动领取奖励
+1 渲染与性能
+upscaler_quality 超分画质 ultra_quality:超高质量 quality:质量 balanced:均衡 performance:性能 ultra_performance:极致性能
+game_fxaa 游戏内FXAA
+shadow_resolution 阴影分辨率 console:主机默认 high:高 ultra:超高 extreme:极致
+sharpening 锐化强度 0/100/1/%
+async_shaders 异步编译着色器
+precompile_shaders 预编译着色器
+wide_view 宽屏视野
+cutscenes_16_9 过场动画保持16∶9
+field_of_view 视野比例 80/130/1/%
+1 光照与环境
+haze 雾效
+bloom 泛光
+depth_of_field 景深
+ambient_occlusion 环境光遮蔽
+light_shafts 光束
+lens_flare 镜头光晕
+grass 草地
+1 界面显示
+dynamic_hud 动态界面
+hud_size 界面大小 75/125/1/%
+hud_edges 界面贴近屏幕边缘
+hud_hide_hearts 隐藏心心
+hud_hide_stamina 隐藏精力槽
+hud_hide_abilities 隐藏英杰能力
+hud_hide_minimap 隐藏小地图
+hud_hide_sensors 隐藏感应器
+hud_hide_enemy_bars 隐藏敌人血条
+enemy_hp_numbers 显示敌人生命值
+hud_hide_prompts 隐藏操作提示
+1 光线追踪
+rt 光线追踪总开关
+rt_shadows 光追阴影
+rt_reflections 光追反射
+rt_offscreen 屏幕外物体
+rt_opaque 不透明物体
+rt_indirect 间接光照
+rt_samples 每像素光线数 0:1条 1:2条 2:4条 3:8条
+rt_resolution 追踪分辨率 0:一半 1:完整
+rt_distance 追踪距离 0:近 1:中 2:远

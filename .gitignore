@@ -1,0 +1,6 @@
+out/
+test-*/
+manager-dependencies.zip
+*private*.xml
+*.sav
+__pycache__/
