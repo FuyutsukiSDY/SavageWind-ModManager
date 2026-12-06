@@ -10,6 +10,12 @@
       "slots": "efcefba9e46e30aee2f59e90e05fb65eae4684fc5b5235dd14bce3c8ff1fa6ac",
       "both": "a7d42c28b50389f348cc29bf1345d630736147585488e41f3c9ef7e3c316d4fd",
       "id": "03bcc50c27c77bb6"
+    },
+    "62d8d42395ff61739af29537e959b8b32b12f5aab496767851c077c8060ff9fb": {
+      "id": "16d293ca8d3d5256",
+      "slots": "bd8d7f4f24108fe0cf3a044b4cf0ab80a483ceee2c5fc842368741d8d2b63fba",
+      "budget": "7881944c44957a1eb571a7fd3cc21a137e364be967bb99a71ab486eac4aeb624",
+      "both": "bee886c28785a8d9b10c0272bc4ec21da44873cc1653f4de6a9bf2100c2bf224"
     }
   }
 }

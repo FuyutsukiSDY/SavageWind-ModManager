@@ -1,4 +1,4 @@
-using D=System.Collections.Generic.Dictionary<string,object>;using P=System.IO.Path;using System.Text.RegularExpressions;
+﻿using D=System.Collections.Generic.Dictionary<string,object>;using P=System.IO.Path;using System.Text.RegularExpressions;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -528,6 +528,8 @@ try {
  ButtonAction("Refresh",Load);ButtonAction("Open",()=>Process.Start("explorer.exe","\""+mods+"\""));
  ButtonAction("Save",()=>{Save();MessageBox.Show(win,"设置已保存。");});
  ButtonAction("Play",()=>External(true));ButtonAction("Advanced",()=>NativePane());ButtonAction("Import",Import);
+ if(modern){Find<Button>("ReapplyDLL").Visibility=Visibility.Visible;ButtonAction("ReapplyDLL",()=>{Idle();if(Pending()||current.Length==0||!new HashSet<string>(current).SetEquals(Selected()))throw new Exception("请先应用选中的模组。");if(Confirm("重新校验并适配当前模组的 DLL？未验证的候选不会用于游戏。"))Switch(null,null);});}
+
  ButtonAction("Apply",()=>{Idle();Switch(null,null);});
  win.Closing+=(a,b)=>{if(busy||((Dirty()||apply.IsEnabled)&&MessageBox.Show(win,"放弃未保存的更改？","退出",MessageBoxButton.YesNo)!=MessageBoxResult.Yes))b.Cancel=true;};
  Load();Settings();Page(0);

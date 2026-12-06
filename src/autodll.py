@@ -29,11 +29,19 @@ def integrate(home,game,old,sources,live,scratch):
    live.pop(k);sources.pop(k,None)
  if key in old['live'] and not (home/'dll-ports'/(old['live'][key]+'.json')).is_file():raise ValueError('已有程序补丁未登记，请先用原管理器还原。')
  if not requested:return ''
- recipe=catalog['mods'].get(requested)
- if not recipe:return '此模组包含未适配的 DLL。本次只应用资源，依赖 DLL 的功能未启用。'
+ # A mod can already contain a port from a previous game build. Reuse its
+ # verified description, never the previous build's machine code.
+ recipes_ok=('slots','budget','both')
+ matches={r for record in catalog['native'].values() for r in recipes_ok if record.get(r)==requested}
+ if requested in catalog['mods']:matches.add(catalog['mods'][requested])
+ if len(matches)>1:raise ValueError('DLL 的补丁记录冲突，未切换。')
+ recipe=next(iter(matches),None)
  path=(home/'original'/key) if key in old['live'] else game/key
  blob=path.read_bytes();original=sha(blob)
  native=catalog['native'].get(original)
+ if recipe is None:
+  if requested==original:return '模组 DLL 与当前游戏完全一致，无需迁移。'
+  return '无法完整识别模组 DLL（'+requested[:12]+'）。已应用资源；DLL 未启用。需要原始构建或补丁源码才能继续适配。'
  if not native:
   if key in old['live']:raise ValueError('适配基线已变化，请先还原并重新编译游戏。')
   candidate=home/'dll-candidates'/original/recipe
@@ -57,5 +65,5 @@ def integrate(home,game,old,sources,live,scratch):
   tmp=dst.with_suffix('.baseline.tmp');shutil.copyfile(path,tmp);os.replace(tmp,dst)
   old['original'][key]=original
  sources[key]=temp;live[key]=h
- return '已匹配原生 DLL 并迁移完整补丁。'
+ return '已在当前游戏 DLL 上自动适配并校验：'+{'slots':'200 格容量','budget':'资源扩容','both':'200 格容量和资源扩容'}[recipe]+'。'
 
