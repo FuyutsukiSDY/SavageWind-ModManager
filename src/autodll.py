@@ -68,13 +68,16 @@ def integrate(home,game,old,sources,live,scratch):
  path=(home/'original'/key) if key in old['live'] else game/key
  blob=path.read_bytes();original=sha(blob)
  native=catalog['native'].get(original)
- from trio_rebuild import SOURCES,rebuild
+ from trio_rebuild import SOURCES,rebuild,local_build
+ local_output=None
  profile=None
  if requested in SOURCES:
   variant,label=SOURCES[requested]
   profiles=json.loads((home/'trio07/profiles.json').read_bytes())
   profile=profiles.get(original,{}).get(variant)
-  if not profile or not native:return '已识别'+label+'，当前游戏构建尚待验证。仅应用资源；DLL 未启用。'
+  if not profile or not native:
+   local_output,reason=local_build(home,game,scratch,profiles,variant,blob,original,requested)
+   if local_output is None:return '已登记本机构建。'+reason+'。仅应用资源；DLL 未启用。'
   recipe='second-wind-'+variant
 
  if recipe is None:
@@ -90,7 +93,7 @@ def integrate(home,game,old,sources,live,scratch):
    recipe='capacity-'+requested
   except ValueError:
    return '无法完整识别模组 DLL（'+requested[:12]+'）。已应用资源；DLL 未启用。'
- if not native:
+ if local_output is None and not native:
   if key in old['live']:raise ValueError('适配基线已变化，请先还原并重新编译游戏。')
   candidate=home/'dll-candidates'/original/recipe
   try: output=transplant(blob,values) if values else port(blob,recipe)
@@ -100,9 +103,9 @@ def integrate(home,game,old,sources,live,scratch):
   tmp=candidate/'swgame.tmp';tmp.write_bytes(output);os.replace(tmp,candidate/'swgame.dll')
   (candidate/'status.json').write_text(json.dumps(dict(native=original,mod=requested,recipe=recipe,result=sha(output),status='unverified')),'utf8')
   return '已为新版本生成待验证的 DLL（ModManager/dll-candidates）。本次只启用资源。'
- if native['id']!=(game/'extracted/swgame.dll.id').read_text().strip():raise ValueError('原生 DLL 与构建标识不一致，请先恢复原版。')
- output=rebuild(home,game,scratch,profile,native['id']) if profile else transplant(blob,values) if values else port(blob,recipe);h=sha(output)
- if not values and h!=(profile['result'] if profile else native[recipe]):raise ValueError('迁移结果与已验证版本不一致，已停止。')
+ if local_output is None and native['id']!=(game/'extracted/swgame.dll.id').read_text().strip():raise ValueError('原生 DLL 与构建标识不一致，请先恢复原版。')
+ output=local_output if local_output is not None else rebuild(home,game,scratch,profile,native['id']) if profile else transplant(blob,values) if values else port(blob,recipe);h=sha(output)
+ if local_output is None and not values and h!=(profile['result'] if profile else native[recipe]):raise ValueError('迁移结果与已验证版本不一致，已停止。')
  temp=scratch/'ported.dll';temp.write_bytes(output)
  proof=home/'dll-ports';proof.mkdir(exist_ok=True)
  (proof/(h+'.json')).write_text(json.dumps([original,requested,recipe]),'utf8')
@@ -113,6 +116,7 @@ def integrate(home,game,old,sources,live,scratch):
   tmp=dst.with_suffix('.baseline.tmp');shutil.copyfile(path,tmp);os.replace(tmp,dst)
   old['original'][key]=original
  sources[key]=temp;live[key]=h
+ if local_output is not None:return label+' DLL 已按本机编译缓存重建并启用。'
  if profile:return label+' DLL 已按本机构建重新生成并校验，已启用。'
  if values:return '已识别并迁移容量：%d 格，资源 %g / %g / %g MiB。'%(values[0],*(v/1048576 for v in values[1:]))
  return '已在当前游戏 DLL 上自动适配并校验：'+{'slots':'200 格容量','budget':'资源扩容','both':'200 格容量和资源扩容'}[recipe]+'。'

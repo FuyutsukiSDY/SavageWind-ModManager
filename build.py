@@ -24,9 +24,11 @@ with zipfile.ZipFile(deps) as dep:
  owned={n:'ModManager/'+n for n in ['Launcher.cs','Manager.xaml','fields.txt','bridge.py','engine.py','autodll.py','dll-catalog.json','import_mod.py','library_ops.py','swmm_mod.py','trio_rebuild.py','optional_bnp_set.py']}
  for item in (src/'trio07').iterdir():owned['trio07/'+item.name]='ModManager/trio07/'+item.name
  owned.update({'bridge-editor.js':'ModManager/SaveEditor/bridge-editor.js','deepmerge.py':'ModManager/SWMM/deepmerge.py'})
+ for item in (src/'editor-site').rglob('*'):
+  if item.is_file():owned[item.relative_to(src).as_posix()]='ModManager/SaveEditor/site/'+item.relative_to(src/'editor-site').as_posix()
  with zipfile.ZipFile(out/'bundle.zip','w',8,compresslevel=3) as z:
   for name in dep.namelist():
-   if name not in owned.values() and name!='模组管理器.exe':z.writestr(name,dep.read(name))
+   if not name.startswith('ModManager/SaveEditor/site/') and name not in owned.values() and name!='模组管理器.exe':z.writestr(name,dep.read(name))
   for k,name in owned.items():z.write(src/k,name)
   z.write(out/'模组管理器.exe','模组管理器.exe')
 t=(src/'Setup.cs').read_text('utf-8-sig')

@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<title>旷野之息存档编辑器</title>
+	<meta http-equiv="content-Type" content="text/html; charset=UTF-8"/>
+	<meta name="description" content="A savegame editor for The legend of Zelda: Breath of the wild. It can edit: items, weapon durability, modifiers and more!"/>
+	<meta name="keywords" content="html5, savegame, save, editor, hack, exploit, wii u, zelda, breath of the wild, botw, weapon, durability, modifier, horse, epona, korok, unlocker, dlc, amiibo"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0"/>
+	<link rel="shortcut icon" href="./favicon.png"/>
+	<link type="text/css" rel="stylesheet" href="./zelda-botw.css" media="all"/>
+	<script type="text/javascript" src="./savegame-editor.js"></script>
+	<script type="text/javascript" src="./zelda-botw.js"></script>
+	<script type="text/javascript" src="./zelda-botw.data.js"></script>
+	<script type="text/javascript" src="./zelda-botw.locations.js"></script>
+	<script type="text/javascript" src="./zelda-botw.icons.js"></script>
+	<script type="text/javascript" src="./zelda-botw.master.js"></script>
+	<script type="text/javascript" src="./zelda-botw.score.js"></script>
+	
+</head>
+<body>
+
+<!-- HEADER -->
+<div id="header">
+	<div id="header-top">
+		<div class="row wrapper padding-vertical">
+			<h1>塞尔达传说 旷野之息存档编辑器</h1>
+			<div class="six columns text-left"><img src="./assets/logo.png" style="max-width:90%"/></div>
+			<div class="six columns text-right header-buttons">
+				作者 <a href="/" class="author">Marc Robledo</a> · 中文沿用 RainForest 汉化
+				<a href="https://github.com/marcrobledo/savegame-editors/tree/master/zelda-botw" target="_blank" class="button"><span class="sprite github"></span> 查看源码</a>
+				<a href="https://www.paypal.me/marcrobledo/5" target="_blank" rel="nofollow" class="donate button"><span class="sprite heart"></span> 赞助</a>
+			</div>
+		</div>
+	</div>
+	<div id="toolbar" class="hidden padding-vertical">
+		<div class="row wrapper">
+			<div class="twelve columns text-center">
+				<span id="span-version"></span>
+				|
+				<button id="tab-button-home" title="首页" class="tab-button active" onclick="showTab('home')"><i class="tab-icon home"></i></button>
+				<button id="tab-button-weapons" title="武器" class="tab-button" onclick="showTab('weapons')"><i class="tab-icon weapons"></i></button>
+				<button id="tab-button-bows" title="弓" class="tab-button" onclick="showTab('bows')"><i class="tab-icon bows"></i></button>
+				<button id="tab-button-shields" title="盾牌" class="tab-button" onclick="showTab('shields')"><i class="tab-icon shields"></i></button>
+				<button id="tab-button-clothes" title="防具" class="tab-button" onclick="showTab('clothes')"><i class="tab-icon clothes"></i></button>
+				<button id="tab-button-materials" title="材料" class="tab-button" onclick="showTab('materials')"><i class="tab-icon materials"></i></button>
+				<button id="tab-button-food" title="料理" class="tab-button" onclick="showTab('food')"><i class="tab-icon food"></i></button>
+				<button id="tab-button-other" title="其他" class="tab-button" onclick="showTab('other')"><i class="tab-icon other"></i></button>
+				<button id="tab-button-horses" title="马匹" class="tab-button" onclick="showTab('horses')"><i class="tab-icon horses"></i></button>
+				<button id="tab-button-master" title="高级编辑器" class="tab-button" onclick="showTab('master')"><i class="tab-icon master"></i></button>
+				| <button class="button with-icon icon3" onclick="closeFile()">关闭存档</button>
+				<button class="button colored blue with-icon icon9" onclick="saveChanges()">保存修改</button>
+			</div>
+		</div>
+	</div>
+</div>
+
+<!-- THE EDITOR -->
+<div id="the-editor" class="wrapper hidden">
+	<!-- DEBUG -->
+	<div id="debug"></div>
+	
+	<!-- TAB: HOME -->
+	<div id="tab-home">
+		<!-- RUPEES -->
+		<h3 class="border-red">角色数据</h3>
+		<div class="row">
+			<div class="ten columns"><label for="number-rupees">卢比</label></div>
+			<div class="two columns"><input id="number-rupees" class="full-width" type="text" /></div>
+		</div>
+		<div class="row">
+			<div class="ten columns"><label for="number-mons">怪物币</label></div>
+			<div class="two columns"><input id="number-mons" class="full-width" type="text" /></div>
+		</div>
+		<div class="row">
+			<div class="ten columns"><label for="number-relic-gerudo">英杰乌尔波扎的愤怒剩余次数</label></div>
+			<div class="two columns text-right"><input id="number-relic-gerudo" class="small" type="text" /></div>
+		</div>
+		<div class="row">
+			<div class="ten columns"><label for="number-relic-goron">英杰达尔克尔的守护剩余次数</label></div>
+			<div class="two columns text-right"><input id="number-relic-goron" class="small" type="text" /></div>
+		</div>
+		<div class="row">
+			<div class="ten columns"><label for="number-relic-rito">英杰力巴尔的勇猛剩余次数</label></div>
+			<div class="two columns text-right"><input id="number-relic-rito" class="small" type="text" /></div>
+		</div>
+		<div class="row" id="row-motorcycle">
+			<div class="ten columns"><label for="checkbox-motorcycle">大师摩托车</label></div>
+			<div class="two columns text-right"><input id="checkbox-motorcycle" type="checkbox" value="1" /></div>
+		</div>
+		<div class="row">
+			<div class="ten columns"><label for="number-playtime">游玩时长</label></div>
+			<div class="two columns"><input type="text" id="number-playtime" class="text-right full-width" disabled /></div>
+		</div>
+		<div class="row">
+			<div class="ten columns"><label for="select-max-hearts">红心上限</label></div>
+			<div class="two columns">
+				<select id="select-max-hearts" class="full-width">
+					<option value="4">1</option>
+					<option value="8">2 颗心</option>
+					<option value="12">3 颗心</option>
+					<option value="16">4 颗心</option>
+					<option value="20">5 颗心</option>
+					<option value="24">6 颗心</option>
+					<option value="28">7 颗心</option>
+					<option value="32">8 颗心</option>
+					<option value="36">9 颗心</option>
+					<option value="40">10 颗心</option>
+					<option value="44">11 颗心</option>
+					<option value="48">12 颗心</option>
+					<option value="52">13 颗心</option>
+					<option value="56">14 颗心</option>
+					<option value="60">15 颗心</option>
+					<option value="64">16 颗心</option>
+					<option value="68">17 颗心</option>
+					<option value="72">18 颗心</option>
+					<option value="76">19 颗心</option>
+					<option value="80">20 颗心</option>
+					<option value="84">21 颗心</option>
+					<option value="88">22 颗心</option>
+					<option value="92">23 颗心</option>
+					<option value="96">24 颗心</option>
+					<option value="100">25 颗心</option>
+					<option value="104">26 颗心</option>
+					<option value="108">27 颗心</option>
+					<option value="112">28 颗心</option>
+					<option value="116">29 颗心</option>
+					<option value="120">30 颗心</option>
+				</select>
+			</div>
+		</div>
+		<div class="row">
+			<div class="ten columns"><label for="select-max-stamina">精力上限 </label></div>
+			<div class="two columns">
+				<select id="select-max-stamina" class="full-width">
+					<option value="1148846080">1 圈</option>
+					<option value="1150681088">1 圈+1/5</option>
+					<option value="1152319488">1 圈+2/5</option>
+					<option value="1153957888">1 圈+3/5</option>
+					<option value="1155596288">1 圈+4/5</option>
+					<option value="1157234688">2 圈</option>
+					<option value="1158250496">2 圈+1/5</option>
+					<option value="1159069696">2 圈+2/5</option>
+					<option value="1159888896">2 圈+3/5</option>
+					<option value="1160708096">2 圈+4/5</option>
+					<option value="1161527296">3 圈</option>
+				</select>
+			</div>
+		</div>
+		<div class="row" style="margin-top:10px">
+			<div class="ten columns">世界等级积分</div>
+			<div class="two columns text-right">
+				<span id="span-scale-score"></span>
+				<a target="_blank" href="https://www.reddit.com/r/Breath_of_the_Wild/comments/8fchiq/about_difficulty_scaling_for_enemies_and_weapons/" class="external-link-help help">?</a>
+			</div>
+		</div>
+		
+		<!-- Coordinates (Requires a memory editor) -->
+		<h3 class="border-green">坐标</h3>
+		<div class="row">
+			<div class="six columns"><label for="float-pos-x">林克当前坐标（XYZ）</label></div>
+			<div class="two columns"><input id="float-pos-x" onchange="guessMainFieldGrid()" class="full-width" type="text" /></div>
+			<div class="two columns"><input id="float-pos-y" onchange="guessMainFieldGrid()" class="full-width" type="text" /></div>
+			<div class="two columns"><input id="float-pos-z" onchange="guessMainFieldGrid()" class="full-width" type="text" /></div>
+		</div>
+
+		<div class="row">
+			<div class="six columns"><label for="select-pos-maptype">地图</label></div>
+			<div class="three columns"><select id="select-pos-maptype"></select></div>
+			<div class="three columns"><select id="select-pos-map"></select></div>
+		</div>
+
+
+	
+	
+
+
+		<!-- COMPLETIONISM -->
+		<h3 class="border-blue">收集进度</h3>
+		<div class="row">
+			<div class="seven columns"><label for="number-koroks">克洛格的果实</label></div>
+			<div class="five columns text-right">
+				<input type="text" id="number-koroks" style="width:50px" disabled />
+				<button onclick="unlockKoroks()">全部获得</button>
+				<button onclick="addKoroksToMap()">添加地图标记</button>
+			</div>
+		</div>
+
+		<div class="row">
+			<div class="seven columns"><label for="number-defeated-hinox">已击败的西诺克斯</label></div>
+			<div class="five columns text-right">
+				<input type="text" id="number-defeated-hinox" style="width:50px" disabled />
+				<button onclick="defeatAllHinox()">全部标为已击败</button>
+				<button onclick="addHinoxToMap()">添加地图标记</button>
+			</div>
+		</div>
+		<div class="row">
+			<div class="seven columns"><label for="number-defeated-talus">已击败的岩石巨人</label></div>
+			<div class="five columns text-right">
+				<input type="text" id="number-defeated-talus" style="width:50px" disabled />
+				<button onclick="defeatAllTalus()">全部标为已击败</button>
+				<button onclick="addTalusToMap()">添加地图标记</button>
+			</div>
+		</div>
+		<div class="row">
+			<div class="seven columns"><label for="number-defeated-molduga">已击败的莫尔德拉吉克</label></div>
+			<div class="five columns text-right">
+				<input type="text" id="number-defeated-molduga" style="width:50px" disabled />
+				<button onclick="defeatAllMolduga()">全部标为已击败</button>
+				<button onclick="addMoldugaToMap()">添加地图标记</button>
+			</div>
+		</div>
+		<div class="row">
+			<div class="nine columns"><label for="number-defeated-molduga">海拉鲁图鉴</label></div>
+			<div class="three columns text-right">
+				<button onclick="setCompendiumToStock()">恢复默认照片</button>
+			</div>
+		</div>
+
+		<div class="row">
+			<div class="seven columns">已到访地点</div>
+			<div class="five columns text-right">
+				<button onclick="visitAllLocations()">全部标为已到访</button>
+				<button onclick="addLocationsToMap()">添加地图标记</button>
+			</div>
+		</div>
+
+		<div class="row">
+			<div class="nine columns">地图标记</div>
+			<div class="three columns text-right">
+				<input type="text" id="number-map-pins" style="width:50px" disabled />
+				<button onclick="clearMapPins()">清除</button>
+			</div>
+		</div>
+		<div class="row">
+			<div class="nine columns"><label for="number-map-pins-to-add">每次添加的标记数（1～100，优先最近目标）</label></div>
+			<div class="three columns text-right">
+				<input type="text" id="number-map-pins-to-add" style="width:50px" value="100" />
+			</div>
+		</div>
+	</div>
+	
+	<!-- TAB: WEAPONS -->
+	<div id="tab-weapons">
+		<h3>武器</h3><div id="container-weapons"></div>
+	</div>
+
+	<!-- TAB: BOWS -->
+	<div id="tab-bows">
+		<h3>弓</h3><div id="container-bows"></div>
+	</div>
+
+	<!-- TAB: SHIELDS -->
+	<div id="tab-shields">
+		<h3>盾牌</h3><div id="container-shields"></div>
+	</div>
+
+	<!-- TAB: CLOTHES -->
+	<div id="tab-clothes">
+		<h3>防具</h3><div id="container-clothes"></div>
+	</div>
+
+	<!-- TAB: MATERIALS -->
+	<div id="tab-materials">
+		<h3>材料</h3><div id="container-materials"></div>
+	</div>
+
+	<!-- TAB: FOOD -->
+	<div id="tab-food">
+		<h3>料理</h3><div id="container-food"></div>
+	</div>
+
+	<!-- TAB: OTHER -->
+	<div id="tab-other">
+		<h3>其他</h3><div id="container-other"></div>
+	</div>
+
+	<!-- ADD ITEM BUTTON -->
+	<div id="add-item-button" class="text-center">
+		<button class="with-icon icon1" onclick="SavegameEditor.addItem()">添加物品</button>
+	</div>
+	<!-- TAB: HORSES -->
+	<div id="tab-horses">
+		<h3 class="border-blue">马匹</h3>
+		<div class="row"><div class="twelve columns">马匹 1</div></div>
+		<div class="row" id="row-horse0">
+			<div class="three columns"><select id="select-horse0-type"></select></div>
+			<div class="three columns"><input type="text" id="input-horse0-name" /></div>
+			<div class="three columns"><select id="select-horse0-saddles"></select></div>
+			<div class="three columns"><select id="select-horse0-reins"></select></div>
+		</div>
+		<div class="row"><div class="twelve columns">马匹 2</div></div>
+		<div class="row" id="row-horse1">
+			<div class="three columns"><select id="select-horse1-type"></select></div>
+			<div class="three columns"><input type="text" id="input-horse1-name" /></div>
+			<div class="three columns"><select id="select-horse1-saddles"></select></div>
+			<div class="three columns"><select id="select-horse1-reins"></select></div>
+		</div>
+		<div class="row"><div class="twelve columns">马匹 3</div></div>
+		<div class="row" id="row-horse2">
+			<div class="three columns"><select id="select-horse2-type"></select></div>
+			<div class="three columns"><input type="text" id="input-horse2-name" /></div>
+			<div class="three columns"><select id="select-horse2-saddles"></select></div>
+			<div class="three columns"><select id="select-horse2-reins"></select></div>
+		</div>
+		<div class="row"><div class="twelve columns">马匹 4</div></div>
+		<div class="row" id="row-horse3">
+			<div class="three columns"><select id="select-horse3-type"></select></div>
+			<div class="three columns"><input type="text" id="input-horse3-name" /></div>
+			<div class="three columns"><select id="select-horse3-saddles"></select></div>
+			<div class="three columns"><select id="select-horse3-reins"></select></div>
+		</div>
+		<div class="row"><div class="twelve columns">马匹 5</div></div>
+		<div class="row" id="row-horse4">
+			<div class="three columns"><select id="select-horse4-type"></select></div>
+			<div class="three columns"><input type="text" id="input-horse4-name" /></div>
+			<div class="three columns"><select id="select-horse4-saddles"></select></div>
+			<div class="three columns"><select id="select-horse4-reins"></select></div>
+		</div>
+		<div class="row"><div class="twelve columns">未驯服的马</div></div>
+		<div class="row" id="row-horse5">
+			<div class="three columns end"><select id="select-horse5-type"></select></div>
+		</div>
+		<div class="row">
+			<div class="six columns"><label for="float-pos-x-horse">马匹当前坐标（XYZ）</label></div>
+			<div class="two columns"><input id="float-pos-x-horse" class="full-width" type="text" /></div>
+			<div class="two columns"><input id="float-pos-y-horse" class="full-width" type="text" /></div>
+			<div class="two columns"><input id="float-pos-z-horse" class="full-width" type="text" /></div>
+		</div>
+	</div>
+
+	<!-- TAB: MASTER EDITOR -->
+	<div id="tab-master">
+		<div id="master-editor-loading" class="text-center">正在加载高级编辑器…</div>
+		<div id="master-editor-hidden" class="hidden">
+			<label for="select-filters">筛选 </label>
+			<select id="select-filters" onchange="BOTWMasterEditor.refreshResults()">
+				<option value="">全部</option>
+				<option value="WolfLink_|Amiibo">Amiibo</option>
+				<option value="_DispNameFlag$">显示名称标记</option>
+				<option value="100enemy">扩展内容 1</option>
+				<option value="Motorcycle">扩展内容 2</option>
+				<option value="Horse_">马匹</option>
+				<option value="Defeat_Enemy_|Defeated.+Num">已击败的敌人</option>
+				<option value="Porch|Cook">物品</option>
+				<option value="IsGet_">获取状态标记</option>
+				<option value="HiddenKorok|OldKorok_">克洛格</option>
+				<option value="^Location_">已到访地点</option>
+				<option value="AlbumPicture|PictureBook">图鉴</option>
+			</select>
+			<input id="input-custom-filter" type="text" placeholder="搜索字段名或哈希" onchange="BOTWMasterEditor.refreshResults()" />
+			
+			 | <label for="select-page">页码 </label>
+			<button id="page-prev" onclick="BOTWMasterEditor.prevPage()">&laquo;</button>
+			<select id="select-page" class="small" onchange="BOTWMasterEditor.setPage(this.selectedIndex)"></select>
+			<button id="page-next" onclick="BOTWMasterEditor.nextPage()">&raquo;</button>
+
+
+			<table id="table"></table>
+		</div>
+	</div>	
+</div>
+
+
+</body>
+</html>
