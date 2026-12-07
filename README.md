@@ -2,7 +2,7 @@
 
 **作者：冬月爱吃沙丁鱼（FuyutsukiSDY）**
 
-面向 Savage Wind 0.6 和 0.7 的非官方 Windows 模组管理器。感谢 Savage Wind、SWMM 和存档编辑器的原作者，相关组件归各自作者所有。
+面向 Savage Wind 0.6 和 0.7 的非官方 Windows 模组管理器。感谢 Savage Wind、SWMM 和存档编辑器的原作者，相关组件归各自作者所有。Q群号：142979282 验证：BOTW
 
 ## 上游项目与致谢
 
