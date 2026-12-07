@@ -62,10 +62,10 @@ def cpu_hp_site(data,identity):
   return host+window.index(sig)+7 if window.count(sig)==1 else None
  except (ValueError,struct.error,StopIteration,IndexError,OverflowError):return None
 
-def apply(names):
+def apply(names,hp_choice=None):
  with tempfile.TemporaryDirectory(dir=home,prefix='swmm-') as scratch:
-  apply_in(names,Path(scratch))
-def apply_in(names,scratch):
+  apply_in(names,Path(scratch),hp_choice)
+def apply_in(names,scratch,hp_choice=None):
  recover();old=read(state); sources={};live={}
  swmm=[]
  for n in names:
@@ -85,6 +85,10 @@ def apply_in(names,scratch):
    sources[k]=p;live[k]=digest(p) if p else None
  selected=[n for n in names if n.lower().endswith(".bnp") and not (mods/n).is_dir()]
  hp=[n for n in selected if (mods/n).stat().st_size==776 and digest(mods/n)=='3f23919f246a9bc17c8f229f299e61ed47d0debbbef8e136069d0a5a28c42b82']
+ if hp_choice is False:
+  names=[name for name in names if name not in hp]
+ hp_setting=old.get('monster_hp',False) if hp_choice is None else hp_choice
+ hp_enabled=hp_setting or (bool(hp) and hp_choice is not False)
  selected=[n for n in selected if n not in hp]
  if selected:
   sys.path.insert(0,str(home))
@@ -104,7 +108,7 @@ def apply_in(names,scratch):
   from autodll import integrate
   note=integrate(home,game,old,sources,live,scratch)
 
- if hp:
+ if hp_enabled:
   if 'version 0.6.' not in (game/'sw-manifest.txt').read_text('utf-8-sig')[:256]:raise ValueError('怪物血量补丁仅支持 SW 0.6。')
   key='extracted/swgame.dll'
   src=sources.get(key, path(base if key in old['live'] else game,key))
@@ -145,16 +149,20 @@ def apply_in(names,scratch):
   for k,src in changes:install(src,path(game,k))
   for k,_ in changes:
    if digest(path(game,k))!=live.get(k,original[k]):raise IOError(k)
-  write(state,{'names':names,'original':original,'live':live});pending.unlink()
+  write(state,{'names':names,'original':original,'live':live,'monster_hp':hp_setting,'monster_hp_effective':hp_enabled});pending.unlink()
  except BaseException:recover();raise
  (home/"dll-status.txt").write_text(note,"utf8")
  if undo.exists():shutil.rmtree(undo)
 def main():
  lock=(home/'lock').open('a+b');lock.seek(0);msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
  if b'"savagewind.exe"' in subprocess.check_output(['tasklist','/FI','IMAGENAME eq savagewind.exe','/FO','CSV','/NH']).lower():raise ValueError('请先退出游戏。')
- apply(sys.argv[1:])
+ if sys.argv[1:] in (['--set-monster-hp','on'],['--set-monster-hp','off']):
+  recover()
+  apply(read(state)['names'],sys.argv[2]=='on')
+ else:
+  apply(sys.argv[1:])
 if __name__=='__main__':
  try:main()
  except Exception as e:
-  (home/'error.txt').write_text(str(e),'utf-8-sig');sys.exit(1)
+  (home/'error.txt').write_text(str(e),'utf-8-sig');sys.stderr.buffer.write(str(e).encode('utf8','replace'));sys.exit(1)
 

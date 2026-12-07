@@ -1,4 +1,4 @@
-7 手柄
+﻿7 手柄
 button_layout 按键布局 auto:自动 nintendo:Nintendo xbox:Xbox swap_ab:交换A/B swap_xy:交换X/Y gamecube:GameCube
 rumble 手柄震动
 rumble_strength 震动强度 0/100/1/%
@@ -116,7 +116,6 @@ hud_hide_abilities 隐藏英杰能力
 hud_hide_minimap 隐藏小地图
 hud_hide_sensors 隐藏感应器
 hud_hide_enemy_bars 隐藏敌人血条
-enemy_hp_numbers 显示敌人生命值
 hud_hide_prompts 隐藏操作提示
 1 光线追踪
 rt 光线追踪总开关
@@ -128,3 +127,5 @@ rt_indirect 间接光照
 rt_samples 每像素光线数 0:1条 1:2条 2:4条 3:8条
 rt_resolution 追踪分辨率 0:一半 1:完整
 rt_distance 追踪距离 0:近 1:中 2:远
+13 怪物
+enemy_hp_numbers 始终显示怪物血量数字

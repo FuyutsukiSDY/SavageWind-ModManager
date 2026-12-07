@@ -68,11 +68,14 @@ def integrate(home,game,old,sources,live,scratch):
  path=(home/'original'/key) if key in old['live'] else game/key
  blob=path.read_bytes();original=sha(blob)
  native=catalog['native'].get(original)
- from trio_rebuild import SOURCE as trio_source,BASE as trio_base,RESULT as trio_result,rebuild
- if requested==trio_source:
-  if original!=trio_base:return '已识别三合一，但当前游戏构建尚未验证。仅应用资源；DLL 未启用。'
-  if not native or native['id']!=(game/'extracted/swgame.dll.id').read_text().strip():raise ValueError('三合一适配的构建标识不符，未切换。')
-  recipe='trio07'
+ from trio_rebuild import SOURCES,rebuild
+ profile=None
+ if requested in SOURCES:
+  variant,label=SOURCES[requested]
+  profiles=json.loads((home/'trio07/profiles.json').read_bytes())
+  profile=profiles.get(original,{}).get(variant)
+  if not profile or not native:return '已识别'+label+'，当前游戏构建尚待验证。仅应用资源；DLL 未启用。'
+  recipe='second-wind-'+variant
 
  if recipe is None:
   if requested==original:return '模组 DLL 与当前游戏完全一致，无需迁移。'
@@ -98,8 +101,8 @@ def integrate(home,game,old,sources,live,scratch):
   (candidate/'status.json').write_text(json.dumps(dict(native=original,mod=requested,recipe=recipe,result=sha(output),status='unverified')),'utf8')
   return '已为新版本生成待验证的 DLL（ModManager/dll-candidates）。本次只启用资源。'
  if native['id']!=(game/'extracted/swgame.dll.id').read_text().strip():raise ValueError('原生 DLL 与构建标识不一致，请先恢复原版。')
- output=rebuild(home,game,scratch) if recipe=="trio07" else transplant(blob,values) if values else port(blob,recipe);h=sha(output)
- if not values and h!=(trio_result if recipe=="trio07" else native[recipe]):raise ValueError('迁移结果与已验证版本不一致，已停止。')
+ output=rebuild(home,game,scratch,profile,native['id']) if profile else transplant(blob,values) if values else port(blob,recipe);h=sha(output)
+ if not values and h!=(profile['result'] if profile else native[recipe]):raise ValueError('迁移结果与已验证版本不一致，已停止。')
  temp=scratch/'ported.dll';temp.write_bytes(output)
  proof=home/'dll-ports';proof.mkdir(exist_ok=True)
  (proof/(h+'.json')).write_text(json.dumps([original,requested,recipe]),'utf8')
@@ -110,7 +113,7 @@ def integrate(home,game,old,sources,live,scratch):
   tmp=dst.with_suffix('.baseline.tmp');shutil.copyfile(path,tmp);os.replace(tmp,dst)
   old['original'][key]=original
  sources[key]=temp;live[key]=h
- if recipe=='trio07':return '三合一 DLL 已按本机构建重新生成并校验，已启用。'
+ if profile:return label+' DLL 已按本机构建重新生成并校验，已启用。'
  if values:return '已识别并迁移容量：%d 格，资源 %g / %g / %g MiB。'%(values[0],*(v/1048576 for v in values[1:]))
  return '已在当前游戏 DLL 上自动适配并校验：'+{'slots':'200 格容量','budget':'资源扩容','both':'200 格容量和资源扩容'}[recipe]+'。'
 

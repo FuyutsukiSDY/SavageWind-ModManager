@@ -1,0 +1,184 @@
+{
+  "62d8d42395ff61739af29537e959b8b32b12f5aab496767851c077c8060ff9fb": {
+    "trio": {
+      "pairs": {
+        "f1290c379e698edf.o": [
+          "f5a025b507e609b8bd16eb77cb34fe28e6bfe84ae7bcdd0ce1922042083da463",
+          "5e1a5b7d1780c01443079ef7090e51441a9665b4f2af2577a4ce256d4fe08ebf",
+          "f1290c379e698edf.o.delta"
+        ],
+        "589bd79d18e4c02b.o": [
+          "c72eb51e8a5661ac6d18e02c4a8df96048e4c389964bd56d3874c842a8ef16c7",
+          "31952a4d640c9bcc3595ce23dccea7b225c0524a7e28482de2ff4f61bb50fa2b",
+          "589bd79d18e4c02b.o.delta"
+        ],
+        "c52de0865d4e9199.o": [
+          "f741c616d6485c28e69c2a80e2329824c77ce776a5a42e1d441b6d9628172c74",
+          "6da94213841a412cf7250b8b3fc11dd72a1a1401d4a933cc7480b9373ef9e9da",
+          "c52de0865d4e9199.o.delta"
+        ],
+        "5531db3bc4a3410e.o": [
+          "c0577de4031abfa42df766e99dfa94a1a777f9e58950b6560ff36b81e0f8daac",
+          "1ceae9f07066d3d9700244c9899ca7d521c3f8626f21f1b0aec27557a69d9594",
+          "5531db3bc4a3410e.o.delta"
+        ],
+        "dbd2ce60754f2aa4.o": [
+          "4146b602ea5d20361f1d5a876b6660f6dd79dc05662211e1604d8df091357e74",
+          "57973742f54db764e149fdfa95e117e7026d992099a1fa90255545d1f69aa410",
+          "dbd2ce60754f2aa4.o.delta"
+        ],
+        "978a8fad743ea655.o": [
+          "ce3b42a55923729ed282a3eb36c3f45bb238529ece9c6c02ba1d07e665a2dc5a",
+          "ff2d69b9bd5bd0adeba3f325b51f23e278f9258e6b1a3919ef1ed2fb6d917805",
+          "978a8fad743ea655.o.delta"
+        ],
+        "1ae35ba3d68f452c.o": [
+          "d312ddf3d0db61fd4ffefe7c0eb10f970de19eaeacb0ba3ac7140eeae49a4c99",
+          "2e609c7d17746bddcd163624c4e8adbd13390c07826cf05f4221c99d91e721a0",
+          "1ae35ba3d68f452c.o.delta"
+        ],
+        "d14f32b2310a1090.o": [
+          "11513f567b5a548980f84feb543ffbe5eab9ecae72008294d716997e57b66a35",
+          "be85c762fd7951ba2d53719261078d7d90827e4957ed46de15adc0ea0b5a633c",
+          "d14f32b2310a1090.o.delta"
+        ],
+        "3cbfb00156c9458f.o": [
+          "91b726e6aeefb42f324a9dec52415c82c6c70e0741bcfcb074bd92eac4a9cad1",
+          "ccab435ed6d95439366df0caf660c820039fd51b9a6d40b43fa3faff9f3c7c1f",
+          "3cbfb00156c9458f.o.delta"
+        ]
+      },
+      "result": "ec8d960ee74be455a2d38857105275ecdba5a77fed22ffb99951d80fc9460ae7",
+      "filename": "candidate.dll",
+      "budget": true
+    }
+  },
+  "24520c34405b472816230c471f480ab701ab78674d83bb7d74dbd1928b801789": {
+    "solo": {
+      "pairs": {
+        "5531db3bc4a3410e.o": [
+          "c0577de4031abfa42df766e99dfa94a1a777f9e58950b6560ff36b81e0f8daac",
+          "1a1304c91d9f046850b284f38df388fac0600e4fefce47827c4a492acf6b92be",
+          "1a1304c91d9f046850b284f3.delta"
+        ],
+        "589bd79d18e4c02b.o": [
+          "c72eb51e8a5661ac6d18e02c4a8df96048e4c389964bd56d3874c842a8ef16c7",
+          "31952a4d640c9bcc3595ce23dccea7b225c0524a7e28482de2ff4f61bb50fa2b",
+          "589bd79d18e4c02b.o.delta"
+        ],
+        "bcdd5dd5233fe4b3.o": [
+          "df9a30dfd12ad369684be9d5c50d042979e05da4bf14a44f54759930c746d429",
+          "e16965306894e9c2089ef5697902b8ef2ec2df409216e73a94c89b09feac00a5",
+          "e16965306894e9c2089ef569.delta"
+        ],
+        "c52de0865d4e9199.o": [
+          "f741c616d6485c28e69c2a80e2329824c77ce776a5a42e1d441b6d9628172c74",
+          "789530e53aecd5866818cab5f4df167a66206240d22b40f1a9c7e62136ada6bc",
+          "789530e53aecd5866818cab5.delta"
+        ],
+        "dbd2ce60754f2aa4.o": [
+          "4146b602ea5d20361f1d5a876b6660f6dd79dc05662211e1604d8df091357e74",
+          "584082fd06bae363da73c6733f3d7736d9482de73ff6011c7e3c5fe749bb89f1",
+          "584082fd06bae363da73c673.delta"
+        ],
+        "f1290c379e698edf.o": [
+          "f5a025b507e609b8bd16eb77cb34fe28e6bfe84ae7bcdd0ce1922042083da463",
+          "5e1a5b7d1780c01443079ef7090e51441a9665b4f2af2577a4ce256d4fe08ebf",
+          "f1290c379e698edf.o.delta"
+        ]
+      },
+      "result": "a33edfb14759ac2a77663600d0354878e8a3e13b6ec10a4b739457c82f7ac011",
+      "filename": "solo.dll",
+      "budget": false
+    },
+    "relic": {
+      "pairs": {
+        "5531db3bc4a3410e.o": [
+          "c0577de4031abfa42df766e99dfa94a1a777f9e58950b6560ff36b81e0f8daac",
+          "1a1304c91d9f046850b284f38df388fac0600e4fefce47827c4a492acf6b92be",
+          "1a1304c91d9f046850b284f3.delta"
+        ],
+        "589bd79d18e4c02b.o": [
+          "c72eb51e8a5661ac6d18e02c4a8df96048e4c389964bd56d3874c842a8ef16c7",
+          "31952a4d640c9bcc3595ce23dccea7b225c0524a7e28482de2ff4f61bb50fa2b",
+          "589bd79d18e4c02b.o.delta"
+        ],
+        "bcdd5dd5233fe4b3.o": [
+          "df9a30dfd12ad369684be9d5c50d042979e05da4bf14a44f54759930c746d429",
+          "e16965306894e9c2089ef5697902b8ef2ec2df409216e73a94c89b09feac00a5",
+          "e16965306894e9c2089ef569.delta"
+        ],
+        "c52de0865d4e9199.o": [
+          "f741c616d6485c28e69c2a80e2329824c77ce776a5a42e1d441b6d9628172c74",
+          "789530e53aecd5866818cab5f4df167a66206240d22b40f1a9c7e62136ada6bc",
+          "789530e53aecd5866818cab5.delta"
+        ],
+        "dbd2ce60754f2aa4.o": [
+          "4146b602ea5d20361f1d5a876b6660f6dd79dc05662211e1604d8df091357e74",
+          "584082fd06bae363da73c6733f3d7736d9482de73ff6011c7e3c5fe749bb89f1",
+          "584082fd06bae363da73c673.delta"
+        ],
+        "f1290c379e698edf.o": [
+          "f5a025b507e609b8bd16eb77cb34fe28e6bfe84ae7bcdd0ce1922042083da463",
+          "5e1a5b7d1780c01443079ef7090e51441a9665b4f2af2577a4ce256d4fe08ebf",
+          "f1290c379e698edf.o.delta"
+        ]
+      },
+      "result": "e85460ca5689cbfa1a61a81c241137d9434016efb51508eaa92ffc9a4448fb38",
+      "filename": "solo.dll",
+      "budget": true
+    },
+    "trio": {
+      "pairs": {
+        "3cbfb00156c9458f.o": [
+          "91b726e6aeefb42f324a9dec52415c82c6c70e0741bcfcb074bd92eac4a9cad1",
+          "ccab435ed6d95439366df0caf660c820039fd51b9a6d40b43fa3faff9f3c7c1f",
+          "3cbfb00156c9458f.o.delta"
+        ],
+        "5531db3bc4a3410e.o": [
+          "c0577de4031abfa42df766e99dfa94a1a777f9e58950b6560ff36b81e0f8daac",
+          "1ceae9f07066d3d9700244c9899ca7d521c3f8626f21f1b0aec27557a69d9594",
+          "5531db3bc4a3410e.o.delta"
+        ],
+        "589bd79d18e4c02b.o": [
+          "c72eb51e8a5661ac6d18e02c4a8df96048e4c389964bd56d3874c842a8ef16c7",
+          "31952a4d640c9bcc3595ce23dccea7b225c0524a7e28482de2ff4f61bb50fa2b",
+          "589bd79d18e4c02b.o.delta"
+        ],
+        "978a8fad743ea655.o": [
+          "ce3b42a55923729ed282a3eb36c3f45bb238529ece9c6c02ba1d07e665a2dc5a",
+          "ff2d69b9bd5bd0adeba3f325b51f23e278f9258e6b1a3919ef1ed2fb6d917805",
+          "978a8fad743ea655.o.delta"
+        ],
+        "bcdd5dd5233fe4b3.o": [
+          "df9a30dfd12ad369684be9d5c50d042979e05da4bf14a44f54759930c746d429",
+          "80f99fc1fa600ffed736da0baf2b56573c167e474cdb2f579c800d6d52fbf025",
+          "80f99fc1fa600ffed736da0b.delta"
+        ],
+        "c52de0865d4e9199.o": [
+          "f741c616d6485c28e69c2a80e2329824c77ce776a5a42e1d441b6d9628172c74",
+          "6da94213841a412cf7250b8b3fc11dd72a1a1401d4a933cc7480b9373ef9e9da",
+          "c52de0865d4e9199.o.delta"
+        ],
+        "d14f32b2310a1090.o": [
+          "11513f567b5a548980f84feb543ffbe5eab9ecae72008294d716997e57b66a35",
+          "be85c762fd7951ba2d53719261078d7d90827e4957ed46de15adc0ea0b5a633c",
+          "d14f32b2310a1090.o.delta"
+        ],
+        "dbd2ce60754f2aa4.o": [
+          "4146b602ea5d20361f1d5a876b6660f6dd79dc05662211e1604d8df091357e74",
+          "57973742f54db764e149fdfa95e117e7026d992099a1fa90255545d1f69aa410",
+          "dbd2ce60754f2aa4.o.delta"
+        ],
+        "f1290c379e698edf.o": [
+          "f5a025b507e609b8bd16eb77cb34fe28e6bfe84ae7bcdd0ce1922042083da463",
+          "5e1a5b7d1780c01443079ef7090e51441a9665b4f2af2577a4ce256d4fe08ebf",
+          "f1290c379e698edf.o.delta"
+        ]
+      },
+      "result": "16d8793e82adebbb386d4d8ca99044407e7052378fd2be985931e09aa243607b",
+      "filename": "candidate.dll",
+      "budget": true
+    }
+  }
+}
