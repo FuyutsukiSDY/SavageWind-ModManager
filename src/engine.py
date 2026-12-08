@@ -62,6 +62,92 @@ def cpu_hp_site(data,identity):
   return host+window.index(sig)+7 if window.count(sig)==1 else None
  except (ValueError,struct.error,StopIteration,IndexError,OverflowError):return None
 
+# These Bootup packs declare 60 entries for both FlagSp and ValueSp in
+# each of PorchSword, PorchBow and PorchShield. Other packs can be smaller.
+RELICS_MODIFIER_PACKS = {
+    '4fd4cb9d998acf2e8f17bf213c0e6b7638b2ece006c3bdd202a4f239119019f0',
+    '9a54a202d465d5c8e43cd39427f5fad8dc83c346b965aa167c8699634e8e0e16',
+    '9f39581dc4d674a26221e1a58dc9f09f170c4285ab9e525323ff9758539ce74c',
+    '6187cd39f38276f2fd0f98e9592b2fa1be257d2122299a19d3734779c22d4cd3',
+}
+
+def modifier_limit_sites(image):
+    """Resolve three cases of the 1.9 pouch serialization switch in the recompiled DLL."""
+    import struct
+    anchor = struct.pack('<Q', 0x7000d92c94)
+    if image.count(anchor) != 1:
+        raise ValueError('武器保存函数布局未识别')
+    middle = image.index(anchor) - 2
+    sites = []
+    helpers = set()
+    # Each case dispatches to a jump stub, which enters the translated CMP.
+    for offset, guest_pc, guest_reg, limit in (
+        (-40, 0x7000d92c64, 24, 19), (0, 0x7000d92c94, 27, 13),
+        (20, 0x7000d92ca0, 22, 19),
+    ):
+        case = middle + offset
+        dispatch = b'\x48\xb9' + struct.pack('<Q',guest_pc) + bytes.fromhex('4889c24829ca74')
+        if not image.startswith(dispatch, case):
+            raise ValueError('武器保存分支未识别')
+        stub = case + 18 + struct.unpack_from('<b',image,case+17)[0]
+        if image[stub:stub+1] == b'\xeb':
+            body = stub + 2 + struct.unpack_from('<b',image,stub+1)[0]
+        elif image[stub:stub+1] == b'\xe9':
+            body = stub + 5 + struct.unpack_from('<i',image,stub+1)[0]
+        else:
+            raise ValueError('武器保存分支入口不符')
+        prefix = bytes.fromhex('488b4c2428488b442428488b90') + struct.pack('<I',guest_reg*8) + b'\x41\xb8'
+        if not image.startswith(prefix,body):
+            raise ValueError('武器保存计数器不符')
+        site = body + len(prefix)
+        if not image.startswith(struct.pack('<IB',limit,0xe8),site):
+            raise ValueError('武器词条上限与原版不符')
+        helpers.add(site + 9 + struct.unpack_from('<i',image,site+5)[0])
+        sites.append(site)
+    if len(helpers) != 1 or len(set(sites)) != 3:
+        raise ValueError('武器词条比较函数不符')
+    # Normal play uses optimized host comparisons; the dispatch code above
+    # also exists for debugging. Require all six sites before changing any.
+    import re
+    optimized=[]
+    tail=bytes.fromhex('488b86d0000000488b8ee8000000')
+    lo=max(0,middle-0x5000)
+    for encoded in ('83fa14','4183f80e','4183f914'):
+        cmp=bytes.fromhex(encoded)
+        pattern=re.compile(re.escape(cmp+b'\x0f\x8d')+b'.{4}'+re.escape(tail),re.S)
+        matches=list(pattern.finditer(image,lo,middle))
+        if len(matches)!=1:
+            raise ValueError('快速路径词条上限未唯一识别')
+        optimized.append(matches[0].start()+len(cmp)-1)
+    if max(optimized)-min(optimized)>0x600:
+        raise ValueError('快速路径词条分支布局不符')
+    return [(site,59) for site in sites]+[(site,60) for site in optimized]
+
+def fix_relics_modifiers(sources, live, scratch, modern):
+    import struct
+    key='extracted/swgame.dll'
+    if live.get('extracted/romfs/Pack/Bootup.pack') not in RELICS_MODIFIER_PACKS or not sources.get(key):
+        return ''
+    image=bytearray(sources[key].read_bytes())
+    try:
+        sites=modifier_limit_sites(image)
+    except (ValueError,IndexError,struct.error) as error:
+        return '后页词条修复未启用（'+str(error)+'）'
+    for site,value in sites:
+        image[site]=value
+    target=scratch/'relics-pouch.dll'
+    target.write_bytes(image)
+    result=hashlib.sha256(image).hexdigest()
+    if modern:
+        previous=home/'dll-ports'/(live[key]+'.json')
+        if not previous.is_file():
+            raise ValueError('缺少适配记录，无法安装词条补丁')
+        write(previous.with_name(result+'.json'),read(previous)+['relics-modifiers-60'])
+    sources[key]=target
+    live[key]=result
+    return '已启用后页词条保存修复（近战、弓、盾各 60 格）'
+
+
 def apply(names,hp_choice=None):
  with tempfile.TemporaryDirectory(dir=home,prefix='swmm-') as scratch:
   apply_in(names,Path(scratch),hp_choice)
@@ -127,6 +213,8 @@ def apply_in(names,scratch,hp_choice=None):
   sources[key]=patched
   live[key]=digest(patched)
   note='怪物血量数字常显'
+ modifier_note=fix_relics_modifiers(sources,live,scratch,'version 0.7.' in (game/'sw-manifest.txt').read_text('utf-8-sig')[:256])
+ if modifier_note:note=' · '.join(filter(None,(note,modifier_note)))
  keys=set(old['live'])|set(live); original=dict(old['original']);changes=[]
  for k in sorted(keys):
   dst=path(game,k);now=digest(dst)
