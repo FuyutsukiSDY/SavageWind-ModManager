@@ -26,10 +26,66 @@ SOURCES = {
     '9e1958aad05d72b47872f2d1ed83f713e6f9402894732aa1b0fd7a017cc177af': ('relic', '第二荒野＋遗迹'),
 }
 
+def portable_object(raw):
+    """Canonicalize only the CodeView S_OBJNAME path and its COFF bookkeeping."""
+    from struct import unpack_from, pack_into, pack
+    if len(raw)<20 or raw[:2]!=b'\x64\x86':raise ValueError('未知 COFF 对象')
+    sections=unpack_from('<H',raw,2)[0]
+    sym,count=unpack_from('<II',raw,8)
+    if unpack_from('<H',raw,16)[0] or 20+sections*40>len(raw) or sym+count*18>len(raw):
+        raise ValueError('COFF 表无效')
+    headers=range(20,20+sections*40,40)
+    debug=[i for i in headers if raw[i:i+8]==b'.debug$S']
+    if len(debug)!=1:raise ValueError('调试节不唯一')
+    h=debug[0]
+    size,start=unpack_from('<II',raw,h+16)
+    end=start+size
+    if start<20+sections*40 or end>sym or size<24:raise ValueError('调试节布局不符')
+    part=raw[start:end]
+    signature,kind,length,record,tag,zero=unpack_from('<IIIHHI',part)
+    next_record=14+record
+    if (signature,kind,tag,zero)!=(4,0xf1,0x1101,0) or length+12!=size or not 21<=next_record<size:
+        raise ValueError('未知 CodeView 记录')
+    name,sep,padding=part[20:next_record].partition(b'\0')
+    if not sep or not name.endswith(b'.obj') or any(padding):
+        raise ValueError('对象路径格式不符')
+    # Retain the compiler record (including version), machine code, all other
+    # sections, symbol names and relocation data in the verified fingerprint.
+    rec=pack('<HHI',10,0x1101,0)+b'x.o\0'
+    payload=rec+part[next_record:]
+    replacement=pack('<III',signature,kind,len(payload))+payload
+    diff=len(replacement)-size
+    data=bytearray(raw)
+    aux=None
+    i=0
+    while i<count:
+        pos=sym+i*18
+        num=raw[pos+17]
+        if i+num>=count:raise ValueError('COFF 辅助符号越界')
+        if raw[pos:pos+8]==b'.debug$S' and unpack_from('<h',raw,pos+12)[0]==(h-20)//40+1 and raw[pos+16:pos+18]==b'\x03\x01':
+            if aux is not None:raise ValueError('调试节符号不唯一')
+            aux=pos+18
+        i+=num+1
+    if aux is None or unpack_from('<I',raw,aux)[0]!=size:raise ValueError('调试节符号无效')
+    pack_into('<I',data,aux,len(replacement))
+    pack_into('<I',data,aux+8,0)
+    pack_into('<I',data,h+16,len(replacement))
+    pack_into('<I',data,8,sym+diff)
+    for sec in headers:
+        for field in (20,24,28):
+            ptr=unpack_from('<I',raw,sec+field)[0]
+            if ptr>=end:pack_into('<I',data,sec+field,ptr+diff)
+            elif start<=ptr<end and (sec,field)!=(h,20):
+                raise ValueError('其他 COFF 表指向调试记录')
+    data[start:end]=replacement
+    return bytes(data)
+
+
 def link_recipe(home,game,scratch,profile,build_id,timestamp,local=False):
     from autodll import port
     rec = home / 'trio07'
     pairs = profile['pairs']
+    portable=json.loads((rec/'portable.json').read_bytes())
     cache = game / 'cache/gamecode'
     objs=sorted(cache.glob('*.o'));cc=game/'zig/zig.exe';rt=game/'zig/rt'
     if not objs or (not local and len(objs)!=1094) or not cc.is_file():raise ValueError('第二荒野系列重编需要此构建的完整编译缓存和 Zig。请先用原版启动器完成游戏编译。')
@@ -37,7 +93,12 @@ def link_recipe(home,game,scratch,profile,build_id,timestamp,local=False):
     for obj in objs:
         if obj.name in pairs:
             raw=obj.read_bytes();before,after,delta=pairs[obj.name]
-            if sha(raw)!=before:raise ValueError('模组编译缓存与已验证版本不一致：'+obj.name)
+            if sha(raw)!=before:
+                alt=portable.get(after)
+                if not alt:raise ValueError('没有兼容的对象补丁：'+obj.name)
+                raw=portable_object(raw)
+                before,after,delta=alt
+                if sha(raw)!=before:raise ValueError('对象代码与已验证版本不一致：'+obj.name)
             code=apply_delta(raw,(rec/delta).read_bytes())
             if sha(code)!=after:raise ValueError('模组补丁校验失败')
             done.add(obj.name);obj=scratch/obj.name;obj.write_bytes(code)
@@ -85,6 +146,8 @@ def local_build(home,game,scratch,profiles,variant,blob,original,requested):
         cache=game/'cache/gamecode'
         matched={}
         fingerprints={}
+        normalized={}
+        portable=json.loads((home/'trio07/portable.json').read_bytes())
         for base,variants in profiles.items():
             profile=variants.get(variant)
             if not profile:continue
@@ -92,7 +155,13 @@ def local_build(home,game,scratch,profiles,variant,blob,original,requested):
                 if name not in fingerprints:
                     obj=cache/name
                     fingerprints[name]=sha(obj.read_bytes()) if obj.is_file() else None
-                if fingerprints[name]!=before:break
+                if fingerprints[name]!=before:
+                    alt=portable.get(after)
+                    if not fingerprints[name] or not alt:break
+                    if name not in normalized:
+                        try:normalized[name]=sha(portable_object((cache/name).read_bytes()))
+                        except (ValueError,struct.error):normalized[name]=None
+                    if normalized[name]!=alt[0]:break
             else:
                 identity=(tuple(sorted((k,v[0],v[1]) for k,v in profile['pairs'].items())),profile['budget'])
                 matched[identity]=base,profile
