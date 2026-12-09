@@ -12,11 +12,19 @@
 | [SWMM](https://github.com/ustruct/SWMM) | 用于安装、合并模组。SWMM 的底层合并工具源自 [UKMM](https://github.com/NiceneNerd/ukmm)。 |
 | [Botw-Savediter 汉化版](https://github.com/kailous/Botw-Savediter) | 本地存档编辑器使用的中文界面。其上游为 [Marc Robledo 的存档编辑器](https://github.com/marcrobledo/savegame-editors)。 |
 
+| [BotW Progress Map](https://github.com/phatnguyen-v1/botw-progress) | phatnguyen-v1 开发的本地地图与存档进度工具，基于 v0.4.1（MIT）。本版兼容缺少坐标的服装来源。 |
+
+## 使用地图和模组补丁
+
+在「存档」页点击「地图导航」。首次打开时按提示从当前游戏目录生成地图数据，之后可离线查看地图和存档进度。
+
+SW 0.6 的旧 CPU 兼容构建 `6b368760feeef2a0` 可在「模组」中重新适配 DLL。管理器使用本机游戏文件生成并校验对应整合包的补丁。终焉之诗原包及林可儿动作版也会应用后页武器词条保存修复，近战、弓和盾各支持 60 格。
+
 ## 下载及更新
 从[正式发布页](https://github.com/FuyutsukiSDY/SavageWind-ModManager/releases/latest)下载 manager-setup.exe，选择游戏目录安装。启动后在后台检查本仓库的签名清单；发现新版会在窗口标题提示，可在「更新与回滚」下载。离线或服务不可用时正常使用，不会自动下载或安装。旧日期版继续使用原有更新入口迁移到 v1.0；安装方式由旧客户端决定。
 
 ## 后续发版
-修改 src 下对应代码，递增 src/version.txt 中的两段数字版本（1.0、1.1、1.2，以此类推）。在 Windows x64 安装 Python 3.9+ 和 .NET Framework 4.x，从 v2026.12.6.3 下载 manager-dependencies.zip 依赖包到本目录。运行以下命令。签名工具可用 PowerShell 7。
+修改 src 下对应代码，递增 src/version.txt 中的两段数字版本（1.0、1.1、1.2，以此类推）。在 Windows x64 安装 Python 3.12 和 .NET Framework 4.x，从 v2026.12.6.3 下载 manager-dependencies.zip 依赖包到本目录。运行以下命令。签名工具可用 PowerShell 7。
 ```powershell
 python build.py
 ./sign.ps1

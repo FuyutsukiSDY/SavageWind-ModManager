@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BotW Progress Map</title>
+<link rel="icon" type="image/png" href="/app-icon.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="panel">
+  <header class="panel-head">
+    <div class="title-row"><h1>BotW Progress</h1><button id="open-settings" class="icon-btn" title="Settings" aria-label="Settings" data-i18n-title="settings" data-i18n-aria-label="settings">⚙</button><button id="panel-close" class="icon-btn panel-close" title="Close" aria-label="Close panel" data-i18n-title="close" data-i18n-aria-label="panel.close">×</button></div>
+    <div id="status" class="status" data-i18n="loading">Loading…</div>
+    <div id="update" class="update" hidden><span id="update-text"></span>
+      <a id="update-link" target="_blank" rel="noopener" data-i18n="update.get">Download</a>
+      <button id="update-skip" class="icon-btn" title="Hide until the next version" aria-label="Hide until the next version" data-i18n-title="update.skip" data-i18n-aria-label="update.skip">×</button></div>
+    <div class="tabs" id="tabs" role="tablist">
+      <button data-tab="map" class="on" role="tab" data-i18n="tab.map">Map</button>
+      <button data-tab="quests" role="tab" data-i18n="tab.quests">Quests</button>
+      <button data-tab="outfits" role="tab" data-i18n="tab.outfits">Outfits</button>
+    </div>
+  </header>
+
+  <section class="controls">
+    <label class="field">
+      <span data-i18n="slot.label">Save</span>
+      <select id="slot"></select>
+    </label>
+    <div class="seg view-map" id="mode" role="radiogroup" aria-label="Show" data-i18n-aria-label="mode.aria">
+      <button data-mode="missing" class="on" data-i18n="mode.missing">Missing</button>
+      <button data-mode="done" data-i18n="mode.done">Done</button>
+      <button data-mode="all" data-i18n="mode.all">All</button>
+    </div>
+    <div class="seg seg4 view-quests" id="qmode" role="radiogroup" aria-label="Quest status" data-i18n-aria-label="qmode.aria">
+      <button data-q="active" class="on" data-i18n="qmode.active">Active</button>
+      <button data-q="available" data-i18n="qmode.available">To do</button>
+      <button data-q="done" data-i18n="qmode.done">Done</button>
+      <button data-q="all" data-i18n="qmode.all">All</button>
+    </div>
+    <div class="seg seg4 view-outfits" id="omode" role="radiogroup" aria-label="Which outfits" data-i18n-aria-label="omode.aria">
+      <button data-o="missing" class="on" data-i18n="omode.missing">Missing</button>
+      <button data-o="have" data-i18n="omode.have">Have</button>
+      <button data-o="upgrade" data-i18n="omode.upgrade">Upgrade</button>
+      <button data-o="all" data-i18n="omode.all">All</button>
+    </div>
+    <input id="search" type="search" placeholder="Search names…" data-i18n-placeholder="search.map" autocomplete="off">
+  </section>
+
+  <section id="summary" class="summary view-map"></section>
+  <section id="legend" class="legend view-map"></section>
+
+  <section id="qsummary" class="summary view-quests"></section>
+  <section id="quests" class="quests view-quests"></section>
+
+  <section id="osummary" class="summary view-outfits"></section>
+  <section id="outfits" class="quests outfits view-outfits"></section>
+
+  <footer class="panel-foot view-map">
+    <button id="all-on" class="link" data-i18n="legend.showAll">Show all</button>
+    <button id="all-off" class="link" data-i18n="legend.hideAll">Hide all</button>
+    <span class="hint" data-i18n="legend.hint">Click a marker for details</span>
+  </footer>
+  <footer class="panel-foot view-quests">
+    <label class="check"><input type="checkbox" id="qtargets" checked> <i class="dot gold"></i> <span data-i18n="quests.targets">Active quest targets on map</span></label>
+    <label class="check"><input type="checkbox" id="qstarts"> <i class="dot blue"></i> <span data-i18n="quests.starts">Where to start quests</span></label>
+  </footer>
+  <footer class="panel-foot view-outfits">
+    <span class="hint" data-i18n="outfits.hint">★ = upgrade level.</span>
+  </footer>
+</aside>
+
+<main id="main">
+  <button id="share-btn" class="share-btn" title="Open on your phone" aria-label="Open on your phone" data-i18n-title="share.title" data-i18n-aria-label="share.title" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 18.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <div id="share-pop" class="share-pop" role="dialog" aria-labelledby="share-title" hidden>
+    <div class="share-head"><b id="share-title" data-i18n="share.title">Open on your phone</b>
+      <button id="share-close" class="icon-btn" aria-label="Close" data-i18n-aria-label="close">×</button></div>
+    <p class="share-note" data-i18n-html="share.note">Only for phones and tablets on the <b>same Wi-Fi or network</b> as this PC. It won't
+      work over mobile data or from another network.</p>
+    <div id="share-off">
+      <p class="muted small" data-i18n="share.what">Shows this map, your quests and progress on the other device, read-only: it can't
+        change anything on this PC.</p>
+      <button id="share-on" class="btn primary" data-i18n="share.on">Turn on</button>
+    </div>
+    <div id="share-box" hidden>
+      <div id="share-qr" class="lan-qr"></div>
+      <div class="muted small" data-i18n="share.scan">Scan with the phone's camera, or open:</div>
+      <code id="share-url"></code>
+      <div class="share-foot"><span class="muted small" data-i18n="share.firewall">Windows may ask once to allow the app on private networks.</span>
+        <button id="share-stop" class="btn quiet" data-i18n="share.stop">Turn off</button></div>
+    </div>
+    <div id="share-msg" class="err" hidden></div>
+  </div>
+  <button id="mini-btn" class="share-btn mini-btn" title="Mini map: a small window on top of the game that follows Link" aria-label="Mini map" data-i18n-title="mini.title" data-i18n-aria-label="mini.button" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="12" y="11.5" width="7" height="6" rx="1" fill="currentColor"/></svg></button>
+  <button id="mini-back" class="mini-back" title="Back to the full window (Esc)" aria-label="Back to the full window" data-i18n-title="mini.backTitle" data-i18n-aria-label="mini.back"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  <nav class="layers" id="layers">
+    <button id="play-game" class="play-game" data-state="play" hidden><span>▶ Play</span></button>
+    <button id="find-link" class="find-link" title="Where Link was when the game last saved" data-i18n-title="link.title" hidden><img src="/icons/player.svg" data-icon="player" alt=""><span data-i18n="link">Link</span></button>
+  </nav>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <button id="panel-toggle" class="panel-toggle" aria-label="Toggle panel" data-i18n-aria-label="panel.toggle">☰</button>
+  <div id="panel-scrim" class="panel-scrim"></div>
+  <div id="map"></div>
+</main>
+
+<div id="setup" class="setup" hidden>
+  <div class="setup-card" role="dialog" aria-labelledby="setup-title">
+    <h2 id="setup-title" data-i18n="setup.title">Set up BotW Progress Map</h2>
+    <p class="lead" data-i18n-html="setup.lead"></p>
+
+    <div class="setup-step">
+      <h3 data-i18n="setup.step1">1. Your game folder</h3>
+      <div id="cands" class="cands"><div class="muted" data-i18n="setup.looking">Looking for your game…</div></div>
+      <div class="row-btns">
+        <button id="browse" class="btn" data-i18n="setup.browse">Browse…</button>
+        <span id="browse-note" class="muted"></span>
+      </div>
+      <div id="choice" class="choice" hidden></div>
+    </div>
+
+    <div class="setup-step">
+      <h3 data-i18n="setup.step2">2. Map and quest data</h3>
+      <p class="muted" id="data-note"></p>
+      <div id="job" class="job" hidden>
+        <div class="bar"><i id="job-bar"></i></div>
+        <div id="job-msg" class="muted"></div>
+      </div>
+      <div id="setup-error" class="err" hidden></div>
+    </div>
+
+    <div class="setup-step" id="lang-step">
+      <h3 data-i18n="lang.title">Language</h3>
+      <select id="lang-sel" class="lang-sel" aria-label="Language" data-i18n-aria-label="lang.title"></select>
+      <p class="muted small" data-i18n-html="lang.hint"></p>
+      <div id="lang-msg" class="err" hidden></div>
+    </div>
+
+    <div class="setup-step" id="update-step">
+      <h3 data-i18n="update.title">Updates</h3>
+      <label class="switch"><input type="checkbox" id="update-on"> <span data-i18n="update.switch">Tell me when a new version is out</span></label>
+      <p class="muted small" data-i18n="update.hint">Asks GitHub for the latest release when the app starts and every 12 hours. Nothing is downloaded or installed, and nothing about you or your game is sent.</p>
+      <div id="update-msg" class="muted small"></div>
+    </div>
+
+    <div class="setup-step" id="live-step">
+      <h3 data-i18n="live.title">Live position</h3>
+      <label class="switch"><input type="checkbox" id="live-on"> <span data-i18n="live.switch">Follow Link live while you play</span></label>
+      <p class="muted small" data-i18n-html="live.hint">The map follows Link while you play when Savage Wind runs with its control port on. Easiest: start the game with <b>Play</b> (here or at the top of the map): the app starts it with <code>SAVAGEWIND_CONTROL=7777</code> set for that run only, and nothing in the game or its folder changes. Or start it yourself from a <code>.cmd</code> file with the lines <code>set "SAVAGEWIND_CONTROL=7777"</code> and <code>start "" savagewind.exe</code>. The game then answers on a local port (this PC only), and this app asks it where Link is four times a second. It only ever asks for the position and never changes anything in the game. While the game runs this way, other programs on this PC could use that port too, so use it when you want the live map. The arrow turns the way the camera looks. Without it, the map shows where you were at the last save.</p>
+      <div class="game-row"><button id="game-play" class="btn primary" data-i18n="game.play">▶ Play with live map</button>
+        <button id="game-choose" class="btn" data-i18n="game.choose">Choose game…</button></div>
+      <div id="game-msg" class="muted small"></div>
+      <div id="live-msg" class="muted small"></div>
+    </div>
+
+    <div class="setup-step" id="lan-step" hidden>
+      <h3 data-i18n="share.title">Open on your phone</h3>
+      <label class="switch"><input type="checkbox" id="lan-on"> <span data-i18n="lan.switch">Show the map on phones and tablets</span></label>
+      <p class="muted small" data-i18n-html="lan.note">Only devices on the <b>same Wi-Fi or network</b> as this PC can open it (not over mobile
+        data). Read-only: they see your map, quests and progress, but can't change settings or anything on this
+        PC. Windows may ask once to allow the app on private networks. Also in the phone button at the bottom
+        right of the map.</p>
+      <div id="lan-box" class="lan-box" hidden>
+        <div id="lan-qr" class="lan-qr"></div>
+        <div><div class="muted small" data-i18n="lan.scan">Scan with your phone's camera, or open:</div><code id="lan-url"></code></div>
+      </div>
+      <div id="lan-msg" class="err" hidden></div>
+    </div>
+
+    <div class="setup-actions">
+      <button id="setup-go" class="btn primary" disabled data-i18n="setup.go">Set up</button>
+      <button id="setup-close" class="btn" hidden data-i18n="close">Close</button>
+      <span class="spacer"></span>
+      <button id="open-browser" class="btn quiet" title="Also open the map in your web browser" data-i18n-title="openBrowser.title" data-i18n="openBrowser" hidden>Open in browser</button>
+      <button id="quit" class="btn quiet" title="Stop the app" data-i18n-title="quit.title" data-i18n="quit">Quit app</button>
+    </div>
+    <div class="setup-foot muted" id="setup-foot"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

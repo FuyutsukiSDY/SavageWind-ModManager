@@ -70,6 +70,7 @@ RELICS_MODIFIER_PACKS = {
     '9f39581dc4d674a26221e1a58dc9f09f170c4285ab9e525323ff9758539ce74c',
     '6187cd39f38276f2fd0f98e9592b2fa1be257d2122299a19d3734779c22d4cd3',
 }
+POEM_BOOTUP = '70d9ab99ff4ccf6a1a23b430d8ec2e04c4f8203faa00c4912def46a2ff76e590'
 
 def modifier_limit_sites(image):
     """Resolve three cases of the 1.9 pouch serialization switch in the recompiled DLL."""
@@ -123,12 +124,22 @@ def modifier_limit_sites(image):
         raise ValueError('快速路径词条分支布局不符')
     return [(site,59) for site in sites]+[(site,60) for site in optimized]
 
-def fix_relics_modifiers(sources, live, scratch, modern):
+def fix_relics_modifiers(sources, live, scratch, modern, old):
     import struct
     key='extracted/swgame.dll'
-    if live.get('extracted/romfs/Pack/Bootup.pack') not in RELICS_MODIFIER_PACKS or not sources.get(key):
+    boot = live.get('extracted/romfs/Pack/Bootup.pack')
+    if boot not in RELICS_MODIFIER_PACKS and boot != POEM_BOOTUP:
         return ''
-    image=bytearray(sources[key].read_bytes())
+    source = sources.get(key)
+    native_only = source is None
+    if native_only:
+        if boot != POEM_BOOTUP:
+            return ''
+        source = path(base if key in old['live'] else game,key)
+    image=bytearray(source.read_bytes())
+    initial = hashlib.sha256(image).hexdigest()
+    if native_only and key in old['live'] and initial != old['original'].get(key):
+        raise ValueError('原版 DLL 备份校验失败')
     try:
         sites=modifier_limit_sites(image)
     except (ValueError,IndexError,struct.error) as error:
@@ -139,10 +150,13 @@ def fix_relics_modifiers(sources, live, scratch, modern):
     target.write_bytes(image)
     result=hashlib.sha256(image).hexdigest()
     if modern:
-        previous=home/'dll-ports'/(live[key]+'.json')
-        if not previous.is_file():
+        proofs=home/'dll-ports'
+        previous=proofs/(initial+'.json')
+        if not native_only and not previous.is_file():
             raise ValueError('缺少适配记录，无法安装词条补丁')
-        write(previous.with_name(result+'.json'),read(previous)+['relics-modifiers-60'])
+        proofs.mkdir(exist_ok=True)
+        record=[initial] if native_only else read(previous)
+        write(proofs/(result+'.json'),record+['relics-modifiers-60'])
     sources[key]=target
     live[key]=result
     return '已启用后页词条保存修复（近战、弓、盾各 60 格）'
@@ -193,6 +207,9 @@ def apply_in(names,scratch,hp_choice=None):
  if 'version 0.7.' in (game/'sw-manifest.txt').read_text('utf-8-sig')[:256]:
   from autodll import integrate
   note=integrate(home,game,old,sources,live,scratch)
+ else:
+  from cpu06 import integrate
+  note=integrate(home,game,old,sources,live,scratch)
 
  if hp_enabled:
   if 'version 0.6.' not in (game/'sw-manifest.txt').read_text('utf-8-sig')[:256]:raise ValueError('怪物血量补丁仅支持 SW 0.6。')
@@ -212,8 +229,8 @@ def apply_in(names,scratch,hp_choice=None):
   patched.write_bytes(data)
   sources[key]=patched
   live[key]=digest(patched)
-  note='怪物血量数字常显'
- modifier_note=fix_relics_modifiers(sources,live,scratch,'version 0.7.' in (game/'sw-manifest.txt').read_text('utf-8-sig')[:256])
+  note=' · '.join(filter(None,(note,'怪物血量数字常显')))
+ modifier_note=fix_relics_modifiers(sources,live,scratch,'version 0.7.' in (game/'sw-manifest.txt').read_text('utf-8-sig')[:256],old)
  if modifier_note:note=' · '.join(filter(None,(note,modifier_note)))
  keys=set(old['live'])|set(live); original=dict(old['original']);changes=[]
  for k in sorted(keys):

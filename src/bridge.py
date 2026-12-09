@@ -48,3 +48,10 @@ def merge(home,game,old,sources,selected,work,native=False):
             if p.is_file():output['extracted/'+target+'/'+p.relative_to(folder).as_posix()]=p
     if not output:raise ValueError('SWMM 没有生成游戏资源，请检查 BNP 格式。')
     return output
+
+
+if (Path(__file__).parent/'blue_outfit_patch_v3/blue_outfit.py').is_file():
+    _standard_merge = merge
+    def merge(home,game,old,sources,selected,work,native=False):
+        from blue_outfit_patch_v3.blue_outfit import adapt
+        return adapt(_standard_merge,home,game,old,sources,selected,work,native)

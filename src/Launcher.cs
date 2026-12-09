@@ -250,6 +250,7 @@ try {
  AboutLink("SavageWind 自制模组管理器","FuyutsukiSDY/SavageWind-ModManager");
  Section(panes[12],"鸣谢　·　感谢以下项目的原作者与贡献者");
  AboutLink("Savage Wind　·　原版移植与启动器","Revivedx/SavageWindRecomp");
+ AboutLink("phatnguyen-v1　·　BotW Progress Map 地图导航","phatnguyen-v1/botw-progress");
  AboutLink("SWMM　·　模组安装与合并","ustruct/SWMM");
  AboutLink("UKMM　·　SWMM 的底层合并工具","NiceneNerd/ukmm");
  AboutLink("Botw-Savediter　·　中文存档编辑器","kailous/Botw-Savediter");
@@ -489,12 +490,31 @@ try {
  else {Add("编译游戏 ↗",()=>{Clean();External(false);});hint="编译由当前版本的原版游戏文件页执行。";}}
  else if(i==4){
  hint="选择档位编辑副本。确认写回前会自动备份，游戏运行时无法编辑。";
- Add("刷新",()=>Page(4));Add("存档目录",()=>Folder("save"));Add("原版存档管理 ↗",()=>External(false));
+ Add("地图导航",OpenProgressMap);Add("刷新",()=>Page(4));Add("存档目录",()=>Folder("save"));Add("原版存档管理 ↗",()=>External(false));
  if(modern){foreach(var pair in new[]{"档案列表|saves list","查看备份|saves backups","备份当前档案|saves backup"}){var parts=pair.Split('|');Add(parts[0],()=>RunTool(sw,parts[1],msg=>MessageBox.Show(win,msg,parts[0])));}}
  SlotCards();}
  Find<TextBlock>("Hint").Text=hint;}
 
 
+ static void OpenProgressMap(){
+ string dir=P.Combine(home,"progress-map"),exe=P.Combine(dir,"BotWProgressMap.exe");
+ if(!File.Exists(exe))throw new Exception("地图组件缺失，请用完整安装包修复管理器。");
+ string config=P.Combine(dir,"config.json");
+ if(!File.Exists(config)){
+ string json=new JavaScriptSerializer().Serialize(new D{{"install_dir",root}});
+ using(var stream=new FileStream(config,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+ using(var writer=new StreamWriter(stream))writer.Write(json);
+ }
+ int port;
+ using(var hash=System.Security.Cryptography.SHA256.Create()){
+ byte[] id=hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(root.ToUpperInvariant()));
+ port=19000+BitConverter.ToUInt16(id,0)%3000*10;
+ }
+ var info=new ProcessStartInfo(exe,"--port "+port){WorkingDirectory=root,UseShellExecute=false};
+ info.EnvironmentVariables["BOTW_DIR"]=root;
+ info.EnvironmentVariables["SAVAGEWIND_DATA_ROOT"]=root;
+ Process.Start(info);
+ }
  static void Guard(Action fn){try{fn();}catch(Exception e){MessageBox.Show(win,e.Message,"操作未完成");}}
  static void ButtonAction(string key,Action fn){Find<Button>(key).Click+=(a,b)=>Guard(fn);}
  static Process Start(string n,string args){
@@ -546,7 +566,7 @@ try {
  ButtonAction("Refresh",Load);ButtonAction("Open",()=>Process.Start("explorer.exe","\""+mods+"\""));
  ButtonAction("Save",()=>{Save();MessageBox.Show(win,"设置已保存。");});
  ButtonAction("Play",()=>External(true));ButtonAction("Advanced",()=>NativePane());ButtonAction("Import",()=>Import(false));ButtonAction("ImportSWMM",()=>Import(true));var collection=Find<DockPanel>("Collection");collection.AllowDrop=true;collection.Drop+=(a,e)=>{var paths=e.Data.GetData(DataFormats.FileDrop) as string[];if(paths!=null&&paths.Length>0){e.Handled=true;Import(false,paths);}};
- if(modern){Find<Button>("ReapplyDLL").Visibility=Visibility.Visible;ButtonAction("ReapplyDLL",()=>{Idle();if(Pending()||current.Length==0||!new HashSet<string>(current).SetEquals(Selected()))throw new Exception("请先应用选中的模组。");if(Confirm("重新校验并适配当前模组的 DLL？未验证的候选不会用于游戏。"))Switch(null,null);});}
+ {Find<Button>("ReapplyDLL").Visibility=Visibility.Visible;ButtonAction("ReapplyDLL",()=>{Idle();if(Pending()||current.Length==0||!new HashSet<string>(current).SetEquals(Selected()))throw new Exception("请先应用选中的模组。");if(Confirm("重新校验并适配当前模组的 DLL？未验证的候选不会用于游戏。"))Switch(null,null);});}
 
  ButtonAction("Apply",()=>{Idle();Switch(null,null);});
  win.Closing+=(a,b)=>{if(onlineHandoff)return;if(busy||((Dirty()||apply.IsEnabled)&&MessageBox.Show(win,"放弃未保存的更改？","退出",MessageBoxButton.YesNo)!=MessageBoxResult.Yes))b.Cancel=true;};
