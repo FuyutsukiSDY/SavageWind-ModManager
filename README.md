@@ -24,7 +24,7 @@ SW 0.6 的旧 CPU 兼容构建 `6b368760feeef2a0` 可在「模组」中重新适
 从[正式发布页](https://github.com/FuyutsukiSDY/SavageWind-ModManager/releases/latest)下载 manager-setup.exe，选择游戏目录安装。启动后在后台检查本仓库的签名清单；发现新版会在窗口标题提示，可在「更新与回滚」下载。离线或服务不可用时正常使用，不会自动下载或安装。旧日期版继续使用原有更新入口迁移到 v1.0；安装方式由旧客户端决定。
 
 ## 后续发版
-修改 src 下对应代码，递增 src/version.txt 中的两段数字版本（1.0、1.1、1.2，以此类推）。在 Windows x64 安装 Python 3.12 和 .NET Framework 4.x，从 v2026.12.6.3 下载 manager-dependencies.zip 依赖包到本目录。运行以下命令。签名工具可用 PowerShell 7。
+修改 src 下对应代码，递增 src/version.txt 中的两段数字版本（1.0、1.1、1.2，以此类推）。在 Windows x64 安装 Python 3.12 和 .NET Framework 4.x，从 v1.10 的 Release 下载 manager-dependencies.zip 依赖包到本目录。运行以下命令。签名工具可用 PowerShell 7。
 ```powershell
 python build.py
 ./sign.ps1

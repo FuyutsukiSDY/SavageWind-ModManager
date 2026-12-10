@@ -124,10 +124,10 @@ def modifier_limit_sites(image):
         raise ValueError('快速路径词条分支布局不符')
     return [(site,59) for site in sites]+[(site,60) for site in optimized]
 
-def fix_relics_modifiers(sources, live, scratch, modern, old):
+def fix_relics_modifiers(sources, live, scratch, modern, old, base_boot=None):
     import struct
     key='extracted/swgame.dll'
-    boot = live.get('extracted/romfs/Pack/Bootup.pack')
+    boot = base_boot or live.get('extracted/romfs/Pack/Bootup.pack')
     if boot not in RELICS_MODIFIER_PACKS and boot != POEM_BOOTUP:
         return ''
     source = sources.get(key)
@@ -138,6 +138,8 @@ def fix_relics_modifiers(sources, live, scratch, modern, old):
         source = path(base if key in old['live'] else game,key)
     image=bytearray(source.read_bytes())
     initial = hashlib.sha256(image).hexdigest()
+    if not modern and boot==POEM_BOOTUP and initial in ('47052242cb248710dd0136618bd073345e8ac704de3aff6bbdd0e49ce3b7ae25','adff6ec45759da261c37853dbd499bbb6b5e2c0c63ba929a6ac98b76c9c261a0'):
+        return '已启用后页词条保存修复（近战、弓、盾各 60 格）'
     if native_only and key in old['live'] and initial != old['original'].get(key):
         raise ValueError('原版 DLL 备份校验失败')
     try:
@@ -162,10 +164,10 @@ def fix_relics_modifiers(sources, live, scratch, modern, old):
     return '已启用后页词条保存修复（近战、弓、盾各 60 格）'
 
 
-def apply(names,hp_choice=None):
+def apply(names,hp_choice=None,gameplay_choice=None,difficulty_choice=None):
  with tempfile.TemporaryDirectory(dir=home,prefix='swmm-') as scratch:
-  apply_in(names,Path(scratch),hp_choice)
-def apply_in(names,scratch,hp_choice=None):
+  apply_in(names,Path(scratch),hp_choice,gameplay_choice,difficulty_choice)
+def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice=None):
  recover();old=read(state); sources={};live={}
  swmm=[]
  for n in names:
@@ -183,6 +185,8 @@ def apply_in(names,scratch,hp_choice=None):
    path(d,k)
    if k in sources:raise ValueError('两个模组修改同一文件，请只勾选其中一个：'+k)
    sources[k]=p;live[k]=digest(p) if p else None
+ base_boot=live.get("extracted/romfs/Pack/Bootup.pack")
+ compatible=base_boot in RELICS_MODIFIER_PACKS or base_boot==POEM_BOOTUP
  selected=[n for n in names if n.lower().endswith(".bnp") and not (mods/n).is_dir()]
  hp=[n for n in selected if (mods/n).stat().st_size==776 and digest(mods/n)=='3f23919f246a9bc17c8f229f299e61ed47d0debbbef8e136069d0a5a28c42b82']
  if hp_choice is False:
@@ -217,7 +221,7 @@ def apply_in(names,scratch,hp_choice=None):
   src=sources.get(key, path(base if key in old['live'] else game,key))
   if not src or not src.is_file():raise ValueError('找不到游戏 DLL。')
   data=bytearray(src.read_bytes())
-  at={'9eeab4c75589ee78a2f8410aec570345b750d7537eed647c0bf00a572bdac58d': 160284136, '4c28f812ba147c379be26da90e29da0ba9aa5a7bb7f30cfd3851c17c79bba929': 160284136, '19fa5dc57d56dd83a9d45085ed903c775708c4ff11c9c7a461a230f9bc1e1e36': 160284136, 'eb805ae6645354088ff333ca9a56614cec7eb7e091ff8d34bf549ca652c54cf1': 160284136, '22a46b7b2c2d003b878a212020340c498a10c441123c1bf54454e37a5a0de309': 116275672, '9e1958aad05d72b47872f2d1ed83f713e6f9402894732aa1b0fd7a017cc177af': 116275672, '99c39b87002d4dbdd7501002b4de414b21ab352e695d765d08fa1105dacb6cc7': 116275832}.get(hashlib.sha256(data).hexdigest())
+  at={'47052242cb248710dd0136618bd073345e8ac704de3aff6bbdd0e49ce3b7ae25':160284136, '9eeab4c75589ee78a2f8410aec570345b750d7537eed647c0bf00a572bdac58d': 160284136, '4c28f812ba147c379be26da90e29da0ba9aa5a7bb7f30cfd3851c17c79bba929': 160284136, '19fa5dc57d56dd83a9d45085ed903c775708c4ff11c9c7a461a230f9bc1e1e36': 160284136, 'eb805ae6645354088ff333ca9a56614cec7eb7e091ff8d34bf549ca652c54cf1': 160284136, '22a46b7b2c2d003b878a212020340c498a10c441123c1bf54454e37a5a0de309': 116275672, '9e1958aad05d72b47872f2d1ed83f713e6f9402894732aa1b0fd7a017cc177af': 116275672, '99c39b87002d4dbdd7501002b4de414b21ab352e695d765d08fa1105dacb6cc7': 116275832}.get(hashlib.sha256(data).hexdigest())
   if at is None:
    idkey=key+'.id'
    idpath=sources.get(idkey,path(base if idkey in old['live'] else game,idkey))
@@ -230,8 +234,40 @@ def apply_in(names,scratch,hp_choice=None):
   sources[key]=patched
   live[key]=digest(patched)
   note=' · '.join(filter(None,(note,'怪物血量数字常显')))
- modifier_note=fix_relics_modifiers(sources,live,scratch,'version 0.7.' in (game/'sw-manifest.txt').read_text('utf-8-sig')[:256],old)
+ modifier_note=fix_relics_modifiers(sources,live,scratch,'version 0.7.' in (game/'sw-manifest.txt').read_text('utf-8-sig')[:256],old,base_boot)
  if modifier_note:note=' · '.join(filter(None,(note,modifier_note)))
+ difficulty=old.get('difficulty',[]) if difficulty_choice is None else difficulty_choice
+ if not compatible:
+  if difficulty_choice:raise ValueError('高难度选项需要先应用含失落遗迹的底包（含终焉）。')
+  difficulty=[]
+ if difficulty:
+  catalog=read(home/'difficulty/catalog.json')
+  allowed={row['id']:row['group'] for row in catalog}
+  if len(set(difficulty))!=len(difficulty) or any(k not in allowed for k in difficulty):raise ValueError('未知或重复的高难度选项')
+  for group in ('地图魔改','剑之试炼'):
+   if sum(allowed[k]==group for k in difficulty)>1:raise ValueError(group+'只能选一个')
+  difficulty=[row['id'] for row in catalog if row['id'] in difficulty]
+  from bridge import merge_packaged
+  stage=scratch/'difficulty';stage.mkdir()
+  merged=merge_packaged(home,game,old,sources,[],stage,native=True,packages=[home/'difficulty'/(k+'.zip') for k in difficulty])
+  for k,p in merged.items():
+   path(game,k);sources[k]=p;live[k]=digest(p)
+  note=' · '.join(filter(None,(note,'高难度已启用 '+str(len(difficulty))+' 项')))
+ flags=set(old.get('gameplay_cheats',[]))
+ if gameplay_choice is not None:
+  flag,enabled=gameplay_choice
+  if enabled: flags.add(flag)
+  else: flags.discard(flag)
+ if flags:
+  output=scratch/'gameplay';output.mkdir()
+  keys=['extracted/romfs/Pack/TitleBG.pack','extracted/romfs/System/Resource/ResourceSizeTable.product.srsizetable']
+  inputs=[sources.get(k,path(base if k in old['live'] else game,k)) for k in keys]
+  if not all(p and p.is_file() for p in inputs):raise ValueError('动作作弊需要当前模组的玩家资源包和资源表。')
+  result=subprocess.run([home/'gameplay/gameplay.exe',*inputs,output,*sorted(flags)],capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW,env=dict(os.environ,PYTHONUTF8='1'))
+  if result.returncode:raise ValueError('动作参数合并失败：'+result.stderr.decode('utf8','replace')[-850:])
+  for k in keys:
+   p=output/Path(k).name
+   sources[k]=p;live[k]=digest(p)
  keys=set(old['live'])|set(live); original=dict(old['original']);changes=[]
  for k in sorted(keys):
   dst=path(game,k);now=digest(dst)
@@ -254,7 +290,7 @@ def apply_in(names,scratch,hp_choice=None):
   for k,src in changes:install(src,path(game,k))
   for k,_ in changes:
    if digest(path(game,k))!=live.get(k,original[k]):raise IOError(k)
-  write(state,{'names':names,'original':original,'live':live,'monster_hp':hp_setting,'monster_hp_effective':hp_enabled});pending.unlink()
+  write(state,{'names':names,'original':original,'live':live,'monster_hp':hp_setting,'monster_hp_effective':hp_enabled,'gameplay_cheats':sorted(flags),'difficulty':difficulty});pending.unlink()
  except BaseException:recover();raise
  (home/"dll-status.txt").write_text(note,"utf8")
  if undo.exists():shutil.rmtree(undo)
@@ -264,6 +300,10 @@ def main():
  if sys.argv[1:] in (['--set-monster-hp','on'],['--set-monster-hp','off']):
   recover()
   apply(read(state)['names'],sys.argv[2]=='on')
+ elif sys.argv[1:2]==['--difficulty']:
+  recover();apply(read(state)['names'],difficulty_choice=sys.argv[2:])
+ elif len(sys.argv)==4 and sys.argv[1]=='--gameplay' and sys.argv[2] in ('jump','rush','parry') and sys.argv[3] in ('on','off'):
+  recover();apply(read(state)['names'],gameplay_choice=(sys.argv[2],sys.argv[3]=='on'))
  else:
   apply(sys.argv[1:])
 if __name__=='__main__':

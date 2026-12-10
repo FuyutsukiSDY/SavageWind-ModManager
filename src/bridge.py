@@ -1,7 +1,7 @@
 from pathlib import Path
 import json, os, subprocess, _winapi
 
-def merge(home,game,old,sources,selected,work,native=False):
+def merge(home,game,old,sources,selected,work,native=False,packages=()):
     from optional_bnp_set import match_profile
     matched=None if native else match_profile(home,game,old,sources,selected)
     if matched is not None:return matched
@@ -39,6 +39,7 @@ def merge(home,game,old,sources,selected,work,native=False):
     for name in selected:
         if Path(name).name!=name:raise ValueError('无效文件名')
         for p in (normalized(lib/name) if native else [lib/name]):run('install',p)
+    for package in packages:run('install',package)
     run('remerge')
     merged=work/'data/profiles/Default/merged'
     output={}
@@ -49,6 +50,8 @@ def merge(home,game,old,sources,selected,work,native=False):
     if not output:raise ValueError('SWMM 没有生成游戏资源，请检查 BNP 格式。')
     return output
 
+
+merge_packaged = merge
 
 if (Path(__file__).parent/'blue_outfit_patch_v3/blue_outfit.py').is_file():
     _standard_merge = merge

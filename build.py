@@ -26,14 +26,20 @@ with zipfile.ZipFile(deps) as dep:
  owned={n:'ModManager/'+n for n in ['Launcher.cs','Manager.xaml','fields.txt','bridge.py','engine.py','autodll.py','dll-catalog.json','import_mod.py','library_ops.py','swmm_mod.py','trio_rebuild.py','optional_bnp_set.py']}
  for item in (src/'trio07').iterdir():owned['trio07/'+item.name]='ModManager/trio07/'+item.name
  owned['cpu06.py']='ModManager/cpu06.py'
- for folder in ('cpu06','progress-map'):
+ for folder in ('cpu06','progress-map','gameplay','difficulty'):
   for item in (src/folder).iterdir():
-   if item.is_file():owned[folder+'/'+item.name]='ModManager/'+folder+'/'+item.name
+   if item.is_file() and not (folder in ('difficulty','gameplay') and item.suffix in ('.zip','.exe')):owned[folder+'/'+item.name]='ModManager/'+folder+'/'+item.name
  owned.update({'bridge-editor.js':'ModManager/SaveEditor/bridge-editor.js','deepmerge.py':'ModManager/SWMM/deepmerge.py'})
  for item in (src/'editor-site').rglob('*'):
   if item.is_file():owned[item.relative_to(src).as_posix()]='ModManager/SaveEditor/site/'+item.relative_to(src/'editor-site').as_posix()
  with zipfile.ZipFile(out/'bundle.zip','w',8,compresslevel=3) as z:
+  from pack_variant import pack_variant
+  variant='ModManager/difficulty/sword12.zip'
+  delta=pack_variant(dep.read('ModManager/difficulty/sword09.zip'),dep.read(variant))
   for name in dep.namelist():
+   if name==variant:
+    z.writestr(variant+'.delta',delta)
+    continue
    if not name.startswith('ModManager/SaveEditor/site/') and name not in owned.values() and name!='模组管理器.exe':z.writestr(name,dep.read(name))
   for k,name in owned.items():z.write(src/k,name)
   z.write(map_file,'ModManager/progress-map/BotWProgressMap.exe')

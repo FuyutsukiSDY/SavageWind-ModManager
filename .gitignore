@@ -4,3 +4,6 @@ manager-dependencies.zip
 *private*.xml
 *.sav
 __pycache__/
+
+src/difficulty/*.zip
+src/gameplay/gameplay.exe
