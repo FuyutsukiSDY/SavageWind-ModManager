@@ -36,6 +36,8 @@ def patch_ai(data, flags):
     for flag in flags:
         for cls, params in ACTIONS.get(flag, {}).items():
             matches = [n for n in nodes if str(n.objects['Def'].params['ClassName'].v) == cls]
+            if cls == 'PlayerJump' and len(matches) > 1:
+                matches = [n for n in matches if str(n.objects['Def'].params['Name'].v) == 'ジャンプ']
             if len(matches) != 1:
                 raise ValueError('无法唯一定位玩家动作 ' + cls)
             for k,v in params.items():
@@ -78,3 +80,4 @@ def patch(title, table, output, flags):
 
 if __name__=='__main__':
     patch(*map(Path,sys.argv[1:4]),sys.argv[4:])
+

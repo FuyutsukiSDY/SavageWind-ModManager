@@ -38,12 +38,26 @@ def add(p,lib,home):
         parts=[];notes=[]
         for i,(source,options) in enumerate(jobs):
             # Each SWMM instance starts with no profile or cached mods.
-            work=tmp/str(i);run=runner(home,home.parent,home.parent/'extracted',work)
+            from workshop import dump_tree
+            dump=tmp/'clean'
+            if not dump.exists():dump_tree(home,json.loads((home/'state.json').read_bytes()),{},dump)
+            work=tmp/str(i);run=runner(home,home.parent,dump,work)
             log=run('install',source);out=list((work/'data/mods').glob('*.zip'))
             if len(out)!=1:raise ValueError('SWMM 未生成唯一的可安装模组包')
             if options is not None:
                 status=run('status');info=json.loads(status[status.index('{'):]);lst=info['mods']
-                if len(lst)!=1 or sorted(lst[0]['options'])!=sorted(options):raise ValueError('整合包自选组件与 SWMM 默认项不同，已停止以免漏装。')
+                if len(lst)!=1:raise ValueError('整合包条目不唯一')
+                if sorted(lst[0]['options'])!=sorted(options):
+                    from workshop import document,groups,check,select
+                    with zipfile.ZipFile(out[0]) as z:gs=list(groups(document(z,'meta.yml'),i))
+                    items=[o for group in gs for o in group['items']]
+                    picks=[]
+                    for name in options:
+                        matches=[o['id'] for o in items if o['name']==name]
+                        if len(matches)!=1:raise ValueError('无法唯一定位整合包组件 '+name)
+                        picks.append(matches[0])
+                    out[0]=select(out[0],i,check(gs,picks),work/'chosen.zip')
+                    notes.append('沿用整合包组件 '+'、'.join(options))
             n=f'{i:03}.zip';shutil.copyfile(out[0],stage/n);parts.append(n);notes.append(log[-4000:])
         (stage/MARK).write_text(json.dumps(dict(files=parts,source=p.name,wiiu=any('converted from wii u' in n.lower() for n in notes),report=notes),ensure_ascii=False),'utf8')
         stage.rename(dst)

@@ -164,11 +164,14 @@ def fix_relics_modifiers(sources, live, scratch, modern, old, base_boot=None):
     return '已启用后页词条保存修复（近战、弓、盾各 60 格）'
 
 
-def apply(names,hp_choice=None,gameplay_choice=None,difficulty_choice=None):
+def apply(names,hp_choice=None,gameplay_choice=None,difficulty_choice=None,request=None):
  with tempfile.TemporaryDirectory(dir=home,prefix='swmm-') as scratch:
-  apply_in(names,Path(scratch),hp_choice,gameplay_choice,difficulty_choice)
-def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice=None):
+  apply_in(names,Path(scratch),hp_choice,gameplay_choice,difficulty_choice,request)
+def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice=None,request=None):
  recover();old=read(state); sources={};live={}
+ requested=(request if request is not None else old).get('options',{})
+ options={n:v for n,v in requested.items() if n in names}
+ if len(set(names))!=len(names):raise ValueError('重复选择了同一模组')
  swmm=[]
  for n in names:
   if Path(n).name==n and n.endswith(".swmm") and (mods/n/"swmm-package.json").is_file():
@@ -194,19 +197,14 @@ def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice
  hp_setting=old.get('monster_hp',False) if hp_choice is None else hp_choice
  hp_enabled=hp_setting or (bool(hp) and hp_choice is not False)
  selected=[n for n in selected if n not in hp]
- if selected:
-  sys.path.insert(0,str(home))
-  sys.path.insert(0,str(home))
-  from bridge import merge
-  for k,p in merge(home,game,old,sources,selected,scratch).items():
-   path(game,k)
-   sources[k]=p
-   live[k]=digest(p)
- if swmm:
-  from bridge import merge
-  stage=scratch/'swmm-selected';stage.mkdir()
-  for k,p in merge(home,game,old,sources,swmm,stage,native=True).items():
-   path(game,k);sources[k]=p;live[k]=digest(p)
+ if selected or swmm or (request and request.get('export')):
+  import workshop
+  session=workshop.Session(home,old,mods,scratch)
+  unmerged=sources.copy()
+  results=workshop.layers(session,sources,live,selected,swmm,options)
+  if request and request.get('export'):
+   workshop.export(session,unmerged,results,Path(request['export']))
+   return
  note=''
  if 'version 0.7.' in (game/'sw-manifest.txt').read_text('utf-8-sig')[:256]:
   from autodll import integrate
@@ -258,16 +256,36 @@ def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice
   flag,enabled=gameplay_choice
   if enabled: flags.add(flag)
   else: flags.discard(flag)
- if flags:
+ if flags-{'guardians'}:
   output=scratch/'gameplay';output.mkdir()
   keys=['extracted/romfs/Pack/TitleBG.pack','extracted/romfs/System/Resource/ResourceSizeTable.product.srsizetable']
   inputs=[sources.get(k,path(base if k in old['live'] else game,k)) for k in keys]
   if not all(p and p.is_file() for p in inputs):raise ValueError('动作作弊需要当前模组的玩家资源包和资源表。')
-  result=subprocess.run([home/'gameplay/gameplay.exe',*inputs,output,*sorted(flags)],capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW,env=dict(os.environ,PYTHONUTF8='1'))
+  result=subprocess.run([home/'gameplay/gameplay.exe',*inputs,output,*sorted(flags-{'guardians'})],capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW,env=dict(os.environ,PYTHONUTF8='1'))
   if result.returncode:raise ValueError('动作参数合并失败：'+result.stderr.decode('utf8','replace')[-850:])
   for k in keys:
    p=output/Path(k).name
    sources[k]=p;live[k]=digest(p)
+ if 'guardians' in flags:
+  folder=home/'gameplay'
+  profile=read(folder/'guardians.json')
+  output=scratch/'guardians'
+  inputs={}
+  for rel in [*profile,'System/Resource/ResourceSizeTable.product.srsizetable']:
+   k='extracted/romfs/'+rel
+   p=sources.get(k,path(base if k in old['live'] else game,k))
+   if not p or not p.is_file():raise ValueError('守护者助战缺少 1.9.0 资源 '+rel)
+   inputs[rel]=str(p)
+  plan=scratch/'guardians.json'
+  write(plan,[profile,inputs])
+  result=subprocess.run([folder/'guardians.exe',plan,output],capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW,env=dict(os.environ,PYTHONUTF8='1'))
+  if result.returncode:raise ValueError('守护者助战合并失败：'+result.stderr.decode('utf8','replace')[-850:])
+  for rel in inputs:
+   k='extracted/romfs/'+rel
+   p=output/rel
+   if not p.is_file():raise ValueError('守护者助战输出不完整 '+rel)
+   sources[k]=p;live[k]=digest(p)
+  note=' · '.join(filter(None,(note,'守护者助战已启用')))
  keys=set(old['live'])|set(live); original=dict(old['original']);changes=[]
  for k in sorted(keys):
   dst=path(game,k);now=digest(dst)
@@ -290,19 +308,22 @@ def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice
   for k,src in changes:install(src,path(game,k))
   for k,_ in changes:
    if digest(path(game,k))!=live.get(k,original[k]):raise IOError(k)
-  write(state,{'names':names,'original':original,'live':live,'monster_hp':hp_setting,'monster_hp_effective':hp_enabled,'gameplay_cheats':sorted(flags),'difficulty':difficulty});pending.unlink()
+  write(state,{'names':names,'options':options,'original':original,'live':live,'monster_hp':hp_setting,'monster_hp_effective':hp_enabled,'gameplay_cheats':sorted(flags),'difficulty':difficulty});pending.unlink()
  except BaseException:recover();raise
  (home/"dll-status.txt").write_text(note,"utf8")
  if undo.exists():shutil.rmtree(undo)
 def main():
  lock=(home/'lock').open('a+b');lock.seek(0);msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
  if b'"savagewind.exe"' in subprocess.check_output(['tasklist','/FI','IMAGENAME eq savagewind.exe','/FO','CSV','/NH']).lower():raise ValueError('请先退出游戏。')
- if sys.argv[1:] in (['--set-monster-hp','on'],['--set-monster-hp','off']):
+ if len(sys.argv)==3 and sys.argv[1]=='--plan':
+  request=json.loads(Path(sys.argv[2]).read_text('utf-8-sig'))
+  apply(request['names'],request=request)
+ elif sys.argv[1:] in (['--set-monster-hp','on'],['--set-monster-hp','off']):
   recover()
   apply(read(state)['names'],sys.argv[2]=='on')
  elif sys.argv[1:2]==['--difficulty']:
   recover();apply(read(state)['names'],difficulty_choice=sys.argv[2:])
- elif len(sys.argv)==4 and sys.argv[1]=='--gameplay' and sys.argv[2] in ('jump','rush','parry') and sys.argv[3] in ('on','off'):
+ elif len(sys.argv)==4 and sys.argv[1]=='--gameplay' and sys.argv[2] in ('jump','rush','parry','guardians') and sys.argv[3] in ('on','off'):
   recover();apply(read(state)['names'],gameplay_choice=(sys.argv[2],sys.argv[3]=='on'))
  else:
   apply(sys.argv[1:])

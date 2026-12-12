@@ -9,10 +9,31 @@
 | 项目 | 本管理器中的用途 |
 | --- | --- |
 | [Savage Wind 原版](https://github.com/Revivedx/SavageWindRecomp) | 游戏移植本体与官方启动器。需要查找原版、官方设置或游戏更新时请访问这里。 |
-| [SWMM](https://github.com/ustruct/SWMM) | 用于安装、合并模组。SWMM 的底层合并工具源自 [UKMM](https://github.com/NiceneNerd/ukmm)。 |
+| [SWMM](https://github.com/ustruct/SWMM) | 用于安装、合并模组。SWMM 的底层合并工具源自 [UKMM](https://github.com/GingerAvalanche/ukmm)。 |
 | [Botw-Savediter 汉化版](https://github.com/kailous/Botw-Savediter) | 本地存档编辑器使用的中文界面。其上游为 [Marc Robledo 的存档编辑器](https://github.com/marcrobledo/savegame-editors)。 |
 
 | [BotW Progress Map](https://github.com/phatnguyen-v1/botw-progress) | phatnguyen-v1 开发的本地地图与存档进度工具，基于 v0.4.1（MIT）。本版兼容缺少坐标的服装来源。 |
+
+## v2.1 模组管理
+
+同一组内**最上方优先**。拖动左侧手柄或点上下箭头调整顺序。旧方案显示顺序会反转，实际覆盖关系不变。普通底包、BNP、UKMM / SWMM / Wii U 依次处理。专用兼容补丁沿用各自的合并规则。
+
+勾选模组后点「冲突预检」，结果显示在开关旁。点「查看详情」可查看路径与参数。调整选择、顺序或组件后，请重新预检。
+
+| 标记 | 含义 |
+| --- | --- |
+| 🔴 冲突或需补丁 | 存在覆盖风险、缺少依赖或试合并失败 |
+| 🟡 已合并 | 临时目录试合并已通过，仍需点击「应用模组」 |
+| 🟢 兼容 | 预检范围内未发现冲突 |
+| 🟠 同参数 | 参数取值不同，组内优先级决定覆盖关系 |
+
+资料不足时显示灰色「待确认」。检查范围包括清单、可读取的 BNP 参数日志和部分 UKMM 参数。游戏内表现、DLL 和剧情兼容性仍需实测。
+
+- 「组件」可查看转换记录和选配内容。方案保存勾选、顺序和组件，载入后点击「应用模组」。
+- 「导出 UKMM」生成相对于所选底包的附加资源包。使用时需要同一底包，请勿重复启用原附加包。导出不包含 DLL、作弊或高难度设置。
+- 首次转换和试合并需要时间，重复操作会复用已校验的分层缓存。
+
+感谢 [BCML](https://github.com/NiceneNerd/bcml) 的 BNP 格式和合并机制、[UKMM](https://github.com/GingerAvalanche/ukmm) 的合并工具与 [Zstd 字典](https://github.com/GingerAvalanche/ukmm/blob/master/crates/uk-mod/data/zsdic)、[PyYAML](https://github.com/yaml/pyyaml) 和 kento1911 的 [Guardians of the Kingdom](https://gamebanana.com/mods/716804)。守护者助战包含守护者 amiibo 召唤和狼林克生命无限。详见 [原作者说明](src/gameplay/Guardians-Readme.txt)。
 
 ## 使用地图和模组补丁
 
@@ -24,7 +45,7 @@ SW 0.6 的旧 CPU 兼容构建 `6b368760feeef2a0` 可在「模组」中重新适
 从[正式发布页](https://github.com/FuyutsukiSDY/SavageWind-ModManager/releases/latest)下载 manager-setup.exe，选择游戏目录安装。启动后在后台检查本仓库的签名清单；发现新版会在窗口标题提示，可在「更新与回滚」下载。离线或服务不可用时正常使用，不会自动下载或安装。旧日期版继续使用原有更新入口迁移到 v1.0；安装方式由旧客户端决定。
 
 ## 后续发版
-修改 src 下对应代码，递增 src/version.txt 中的两段数字版本（1.0、1.1、1.2，以此类推）。在 Windows x64 安装 Python 3.12 和 .NET Framework 4.x，从 v1.10 的 Release 下载 manager-dependencies.zip 依赖包到本目录。运行以下命令。签名工具可用 PowerShell 7。
+修改 src 下对应代码，递增 src/version.txt 中的两段数字版本（1.0、1.1、1.2，以此类推）。在 Windows x64 安装 Python 3.12 和 .NET Framework 4.x，从 v2.1 的 Release 下载 manager-dependencies.zip 依赖包到本目录。运行以下命令。签名工具可用 PowerShell 7。
 ```powershell
 python build.py
 ./sign.ps1

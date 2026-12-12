@@ -22,9 +22,12 @@ def compile(name,refs,paths):
  subprocess.run([str(net/'csc.exe'),'/nologo','/platform:x64','/target:winexe','/win32icon:'+str(out/'Linkle.ico'),'/out:'+str(out/name),*refs,*map(str,paths)],check=True)
 with zipfile.ZipFile(deps) as dep:
  (out/'Linkle.ico').write_bytes(dep.read('ModManager/Linkle.ico'))
- compile('模组管理器.exe',['/r:System.Xaml.dll','/r:System.Web.Extensions.dll',*['/r:'+str(net/'WPF'/(n+'.dll')) for n in ('PresentationCore','PresentationFramework','WindowsBase','WindowsFormsIntegration')]],[src/'Launcher.cs',src/'Online.cs',out/'OnlineRelease.cs'])
+ compile('模组管理器.exe',['/r:System.Xaml.dll','/r:System.Web.Extensions.dll',*['/r:'+str(net/'WPF'/(n+'.dll')) for n in ('PresentationCore','PresentationFramework','WindowsBase','WindowsFormsIntegration')]],[src/'Launcher.cs',src/'Workshop.cs',src/'Online.cs',out/'OnlineRelease.cs'])
  owned={n:'ModManager/'+n for n in ['Launcher.cs','Manager.xaml','fields.txt','bridge.py','engine.py','autodll.py','dll-catalog.json','import_mod.py','library_ops.py','swmm_mod.py','trio_rebuild.py','optional_bnp_set.py']}
  for item in (src/'trio07').iterdir():owned['trio07/'+item.name]='ModManager/trio07/'+item.name
+ for name in ('Workshop.cs','workshop.py','ukparams.py'):owned[name]='ModManager/'+name
+ for f in (src/'yaml').iterdir():
+  if f.is_file():owned['yaml/'+f.name]='ModManager/yaml/'+f.name
  owned['cpu06.py']='ModManager/cpu06.py'
  for folder in ('cpu06','progress-map','gameplay','difficulty'):
   for item in (src/folder).iterdir():
@@ -54,4 +57,6 @@ for name in ('manager-release.txt','manager-release.sig'):
  bridge=base/'compat'/name
  if bridge.exists(): (out/name).write_bytes(bridge.read_bytes())
 print('Built v'+v)
+
+
 
