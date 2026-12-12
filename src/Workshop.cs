@@ -68,21 +68,31 @@ partial class Manager {
     var options=ToolBtn(picks.ContainsKey(n)?"自选 ✓":"组件");
     options.ToolTip="查看组件、来源和 Wii U 转换报告";DockPanel.SetDock(options,Dock.Right);row.Children.Add(options);
     options.Click+=(a,b)=>Workshop("info",n);
-    foreach(int offset in new[]{1,-1}){
-     var btn=ToolBtn(offset==1?"↓":"↑");btn.ToolTip=offset==1?"下移，降低优先级":"上移，提高优先级";
-     DockPanel.SetDock(btn,Dock.Right);row.Children.Add(btn);
+    var arrows=new StackPanel{Margin=new Thickness(4,2,1,6),VerticalAlignment=VerticalAlignment.Center};
+    DockPanel.SetDock(arrows,Dock.Right);row.Children.Add(arrows);
+    foreach(int offset in new[]{-1,1}){
+     var btn=ToolBtn("");btn.ToolTip=offset==1?"下移，降低优先级":"上移，提高优先级";
+     btn.Content=new System.Windows.Shapes.Path{Data=Geometry.Parse(offset<0?"M1,6 L6,1 11,6":"M1,1 L6,6 11,1"),Stroke=ColorOf("#AED9F4"),StrokeThickness=1.7,StrokeLineJoin=PenLineJoin.Round};
+     btn.Margin=new Thickness(0,1,0,1);btn.Padding=new Thickness(9,5,9,5);arrows.Children.Add(btn);
      btn.Click+=(a,b)=>{var idx=list.Children.IndexOf(row)+offset;
        if(idx>=0&&idx<list.Children.Count)MoveRow(row,list.Children[idx] as DockPanel);};
     }
-    var handle=ToolBtn("⠿");handle.ToolTip="拖动调整组内顺序";handle.Cursor=System.Windows.Input.Cursors.SizeAll;
-    var start=new Point();handle.PreviewMouseLeftButtonDown+=(a,b)=>start=b.GetPosition(list);
-    handle.PreviewMouseMove+=(a,b)=>{if(b.LeftButton==System.Windows.Input.MouseButtonState.Pressed&&(b.GetPosition(list)-start).Length>6)
-      DragDrop.DoDragDrop(handle,new DataObject("SW.Row",row),DragDropEffects.Move);};
-    row.AllowDrop=true;row.Drop+=(a,b)=>{if(b.Data.GetDataPresent("SW.Row")){b.Handled=true;MoveRow(b.Data.GetData("SW.Row") as DockPanel,row);}};
+    var handle=new System.Windows.Controls.Primitives.Thumb{Template=(ControlTemplate)win.FindResource("Grip"),Width=28,Margin=new Thickness(0,2,4,6),ToolTip="拖动到同组目标行 · 越靠上越优先",Cursor=System.Windows.Input.Cursors.SizeNS};
+    DockPanel dst=null;
+    Action<DockPanel> mark=target=>{if(dst!=null)dst.ClearValue(Panel.BackgroundProperty);dst=target;if(dst!=null)dst.Background=ColorOf("#239BE3");};
+    handle.DragStarted+=(a,b)=>row.Opacity=.58;
+    handle.DragDelta+=(a,b)=>{
+      var view=Find<ScrollViewer>("ModScroll");double y=System.Windows.Input.Mouse.GetPosition(view).Y;
+      if(y<24||y>view.ActualHeight-24)view.ScrollToVerticalOffset(view.VerticalOffset+(y<24?-16:16));
+      mark(DragTarget(row,System.Windows.Input.Mouse.GetPosition(list).Y));};
+    handle.DragCompleted+=(a,b)=>{var target=dst;mark(null);row.Opacity=1;if(!b.Canceled)MoveRow(row,target);};
     DockPanel.SetDock(handle,Dock.Left);row.Children.Add(handle);
  }
+ static DockPanel DragTarget(DockPanel src,double y){
+    return list.Children.OfType<DockPanel>().FirstOrDefault(d=>{var top=d.TranslatePoint(new Point(),list).Y;return d!=src&&src.Uid==d.Uid&&y>=top&&y<top+d.ActualHeight;});
+ }
  static void MoveRow(DockPanel src,DockPanel dst){
-    if(src==null||dst==null||src==dst||src.Uid!=dst.Uid||!list.Children.Contains(src))return;
+    if(src==null||dst==null||src==dst||src.Uid!=dst.Uid||!list.Children.Contains(src)||!list.Children.Contains(dst))return;
     int idx=list.Children.IndexOf(dst);list.Children.Remove(src);list.Children.Insert(idx,src);Update();
  }
  // Plans on disk are in execution order. Only reverse the view within each add-on group.
@@ -168,4 +178,5 @@ partial class Manager {
   finally{busy=false;win.IsEnabled=true;File.Delete(f);Load();}
  }
 }
+
 

@@ -93,8 +93,8 @@ partial class Manager {
  if(File.Exists(ini))File.Replace(tmp,ini,ini+".manager.bak");else File.Move(tmp,ini);Settings();}
  static Brush ColorOf(string s){return (Brush)new BrushConverter().ConvertFromString(s);}
 
- static string[] titles={"首页","画面","模组","游戏文件","存档","更新与回滚","游戏","操作","音频","语言","amiibo","常规","关于","作弊","高难度"};
- static string[] icons={"f015","f108","f12e","f07b","f0c7","f021","f11b","f1de","f028","f0ac","f005","f013","f05a","f11b","f005"};
+ static string[] titles={"首页","画面","模组","游戏文件","存档","更新与回滚","游戏","操作","音频","语言","amiibo","常规","关于","作弊","高难度","模组检索","制作 BNP"};
+ static string[] icons={"f015","f108","f12e","f07b","f0c7","f021","f11b","f1de","f028","f0ac","f005","f013","f05a","f11b","f005","f002","f1b2"};
  static Dictionary<int,Button> nav=new Dictionary<int,Button>();
  static bool modern,testing;
  static int active;
@@ -105,10 +105,10 @@ partial class Manager {
  Find<Image>("Brand").Source=new BitmapImage(new Uri(P.Combine(home,"wordmark.png")));modern=build.StartsWith("0.7.");log=Find<TextBox>("Output");actions=Find<WrapPanel>("Actions");
  var side=Find<StackPanel>("Sidebar");
  var glyph=new GlyphTypeface(new Uri(P.Combine(home,"icons.ttf")));
- foreach(int j in new[]{0,3,4,2,14,5,6,7,1,8,9,10,13,11,12}){
+ foreach(int j in new[]{0,3,4,2,15,16,14,5,6,7,1,8,9,10,13,11,12}){
  int i=j;if(i==6)side.Children.Add(new TextBlock{Text="设置",Margin=new Thickness(12,18,0,6),Foreground=Brushes.Gray});
  var row=new StackPanel{Orientation=Orientation.Horizontal,Width=128};
- var outline=glyph.GetGlyphOutline(glyph.CharacterToGlyphMap[Convert.ToInt32(icons[i],16)],16,16);
+ var outline=glyph.GetGlyphOutline(glyph.CharacterToGlyphMap[glyph.CharacterToGlyphMap.ContainsKey(Convert.ToInt32(icons[i],16))?Convert.ToInt32(icons[i],16):0xf12e],16,16);
  row.Children.Add(new System.Windows.Shapes.Path{Data=outline,Stretch=Stretch.Uniform,Fill=ColorOf("#B6D8F2"),Width=16,Height=16,Margin=new Thickness(0,0,13,0),VerticalAlignment=VerticalAlignment.Center});
  row.Children.Add(new TextBlock{Text=titles[i]});var btn=new Button{Content=row,Margin=new Thickness(0,1,0,1),Padding=new Thickness(4,9,4,9)};
  btn.Click+=(a,b)=>Guard(()=>Page(i));side.Children.Add(btn);nav[i]=btn;}
@@ -219,8 +219,10 @@ try {
  static void LinkRow(int i,string label,string button,Action fn){
  var b=new Button{Content=button,Width=174,Padding=new Thickness(8)};b.Click+=(a,e)=>Guard(fn);Row(panes[i],label,b);}
  static void ShowPane(int i){
- foreach(string n in new[]{"Save","Advanced","UndoSettings"})Find<Button>(n).Visibility=(i==12||i==14||(i==13&&!modern))?Visibility.Collapsed:Visibility.Visible;
+ foreach(string n in new[]{"Save","Advanced","UndoSettings"})Find<Button>(n).Visibility=(i==12||i>=14||(i==13&&!modern))?Visibility.Collapsed:Visibility.Visible;
  if(i==14)DifficultyPane();
+ if(i==15&&panes[i].Children.Count==0)BrowsePane(panes[i]);
+ if(i==16&&panes[i].Children.Count==0)MakePane(panes[i]);
  if(i==13&&!modern){LegacyMonsterHp();GameplayRows();}
  Find<TextBlock>("PaneTitle").Text=titles[i];var view=Find<ScrollViewer>("SettingsView");view.Content=panes[i];view.ScrollToTop();}
  static bool MonsterHpActive(){
@@ -281,7 +283,7 @@ try {
  Idle();if(apply.IsEnabled)throw new Exception("请先应用或刷新模组选择。");
  RunTool(P.Combine(home,"python","python.exe"),Quote(P.Combine(home,"engine.py"))+" --set-monster-hp "+(enabled?"off":"on"),msg=>{Load();ShowPane(13);});});}
  static void MakePanes(string text){
- staged.Clear();panes.Clear();foreach(int i in new[]{1,6,7,8,9,10,13,11,12,14})panes[i]=new StackPanel();
+ staged.Clear();panes.Clear();foreach(int i in new[]{1,6,7,8,9,10,13,11,12,14,15,16})panes[i]=new StackPanel();
  Section(panes[12],"作者与项目　·　管理器 "+OnlineRelease.Version);
  AboutLink("冬月爱吃沙丁鱼　·　作者主页","FuyutsukiSDY");
  AboutLink("SavageWind 自制模组管理器","FuyutsukiSDY/SavageWind-ModManager");
@@ -568,7 +570,8 @@ try {
  if(p.ExitCode!=0)throw new Exception("程序异常退出，请检查 "+P.Combine(root,"savagewind.log"));}
  Settings();}catch(Exception e){MessageBox.Show(e.Message);}finally{busy=false;win.IsEnabled=true;win.WindowState=WindowState.Normal;win.Activate();if(VersionOf(root)!=build){MessageBox.Show("版本已变化，请重新打开管理器。");win.Close();}else Guard(()=>Page(active));}}
  static void LibraryOp(string args){var si=new ProcessStartInfo(P.Combine(home,"python","python.exe"),Quote(P.Combine(home,"library_ops.py"))+" "+args){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=home};using(var proc=Process.Start(si)){proc.WaitForExit();if(proc.ExitCode!=0)throw new Exception(File.ReadAllText(P.Combine(home,"library-error.txt")));}}
- static async void Import(bool swmm,string[] dropped=null){
+ static async void Import(bool swmm,string[] dropped=null){await ImportFiles(swmm,dropped);}
+ static async Task ImportFiles(bool swmm,string[] dropped){
  try{Idle();if(apply.IsEnabled)throw new Exception("请先应用或刷新当前选择。");
  var dlg=new Microsoft.Win32.OpenFileDialog{Filter=swmm?"SWMM / Wii U 模组|*.zip;*.7z;*.rar;*.tar;*.gz;*.tgz;*.bz2;*.tbz2;*.xz;*.txz;*.zst;*.lzma;*.cab;*.iso;*.bnp;*.txt;*.json;*.pack;*.sarc;*.ssarc;*.bactorpack;*.sbactorpack;*.bfres;*.sbfres;*.blarc;*.sblarc;*.byml;*.sbyml;*.bgdata;*.bgsvdata;*.bxml;*.sbxml;*.baslist;*.bmodellist;*.bphysics;*.bgparamlist;*.bdrop;*.bshop;*.brecipe;*.bitemico;*.sbitemico;*.bntx;*.bfstm;*.bfwav;*.bars;*.bfsar;*.msbt;*.smubin;*.mubin;*.hkrb;*.hkcl;*.hksc;*.hkrg;*.bfevfl;*.sbfevfl;*.bfsha;*.sbfsha;*.bfarc;*.sbfarc;*.bflim;*.bflyt;*.bflan;*.evfl;*.bcamanim;*.beventpack;*.sbeventpack;*.bstftex;*.sstats;*.stats;*.bmscdef;*.bmscinfo;*.sbquestpack;*.bquestpack;*.sbmapopen;*.sbreviewtex;*.bfotf;*.bfttf;*.bffnt;*.mp4;*.swmmpack":"模组包|*.zip;*.bnp"};
  if(dropped==null){dlg.Multiselect=true;if(dlg.ShowDialog()!=true)return;dropped=dlg.FileNames;}
