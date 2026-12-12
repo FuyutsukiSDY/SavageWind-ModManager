@@ -7,6 +7,8 @@ out=base/'out'
 out.mkdir(exist_ok=True)
 deps=base/'manager-dependencies.zip'
 def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+import sys
+subprocess.run([sys.executable,'-B',str(base/'test_compat07.py')],check=True)
 from build_map import build_map
 map_file=build_map(base,out)
 assert sha(deps)==(base/'dependencies.sha256').read_text().strip(), 'Dependency archive does not match'
@@ -29,10 +31,10 @@ subprocess.run([sys.executable,'-m','PyInstaller','--clean','--noconfirm','--one
                 src/'gameplay/makebnp.py'],check=True)
 with zipfile.ZipFile(deps) as dep:
  (out/'Linkle.ico').write_bytes(dep.read('ModManager/Linkle.ico'))
- compile('模组管理器.exe',['/r:System.Windows.Forms.dll','/r:System.Xaml.dll','/r:System.Web.Extensions.dll',*['/r:'+str(net/'WPF'/(n+'.dll')) for n in ('PresentationCore','PresentationFramework','WindowsBase','WindowsFormsIntegration')]],[src/'Launcher.cs',src/'Workshop.cs',src/'Browse.cs',src/'Online.cs',out/'OnlineRelease.cs'])
+ compile('模组管理器.exe',['/r:System.Windows.Forms.dll','/r:System.Xaml.dll','/r:System.Web.Extensions.dll',*['/r:'+str(net/'WPF'/(n+'.dll')) for n in ('PresentationCore','PresentationFramework','WindowsBase','WindowsFormsIntegration')]],[src/'Launcher.cs',src/'Workshop.cs',src/'Browse.cs',src/'Coop.cs',src/'Online.cs',out/'OnlineRelease.cs'])
  owned={n:'ModManager/'+n for n in ['Launcher.cs','Manager.xaml','fields.txt','bridge.py','engine.py','autodll.py','dll-catalog.json','import_mod.py','library_ops.py','swmm_mod.py','trio_rebuild.py','optional_bnp_set.py']}
  for item in (src/'trio07').iterdir():owned['trio07/'+item.name]='ModManager/trio07/'+item.name
- for name in ('Browse.cs','Workshop.cs','workshop.py','ukparams.py'):owned[name]='ModManager/'+name
+ for name in ('Coop.cs','coop.py','coop-files.json','Browse.cs','Workshop.cs','workshop.py','ukparams.py'):owned[name]='ModManager/'+name
  for f in (src/'yaml').iterdir():
   if f.is_file():owned['yaml/'+f.name]='ModManager/yaml/'+f.name
  owned['cpu06.py']='ModManager/cpu06.py'

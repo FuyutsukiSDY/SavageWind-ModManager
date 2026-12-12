@@ -93,7 +93,16 @@ partial class Manager {
  }
  static void MoveRow(DockPanel src,DockPanel dst){
     if(src==null||dst==null||src==dst||src.Uid!=dst.Uid||!list.Children.Contains(src)||!list.Children.Contains(dst))return;
-    int idx=list.Children.IndexOf(dst);list.Children.Remove(src);list.Children.Insert(idx,src);Update();
+    int idx=list.Children.IndexOf(dst);
+    var rows=list.Children.OfType<DockPanel>().Where(d=>d.Uid==src.Uid&&d.IsVisible&&AnimateUI()).ToDictionary(d=>d,d=>d.TranslatePoint(new Point(),list).Y);
+    list.Children.Remove(src);list.Children.Insert(idx,src);Update();
+    if(rows.Count==0)return;
+    list.UpdateLayout();
+    foreach(var pair in rows){
+       var row=pair.Key;var move=new TranslateTransform();row.RenderTransform=move;
+       var shift=pair.Value-row.TranslatePoint(new Point(),list).Y;
+       if(Math.Abs(shift)>.5)Glide(move,TranslateTransform.YProperty,0,165,Math.Max(-75,Math.Min(75,shift)));
+    }
  }
  // Plans on disk are in execution order. Only reverse the view within each add-on group.
  static D auditReport;
@@ -178,5 +187,6 @@ partial class Manager {
   finally{busy=false;win.IsEnabled=true;File.Delete(f);Load();}
  }
 }
+
 
 

@@ -1,4 +1,4 @@
-﻿7 手柄
+7 手柄
 button_layout 按键布局 auto:自动 nintendo:Nintendo xbox:Xbox swap_ab:交换A/B swap_xy:交换X/Y gamecube:GameCube
 rumble 手柄震动
 rumble_strength 震动强度 0/100/1/%
@@ -127,5 +127,3 @@ rt_indirect 间接光照
 rt_samples 每像素光线数 0:1条 1:2条 2:4条 3:8条
 rt_resolution 追踪分辨率 0:一半 1:完整
 rt_distance 追踪距离 0:近 1:中 2:远
-13 怪物
-enemy_hp_numbers 始终显示怪物血量数字

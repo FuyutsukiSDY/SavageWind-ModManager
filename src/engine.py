@@ -164,6 +164,34 @@ def fix_relics_modifiers(sources, live, scratch, modern, old, base_boot=None):
     return '已启用后页词条保存修复（近战、弓、盾各 60 格）'
 
 
+def reconcile_compat07(old):
+ """Recognize a verified stock CPU build after a game upgrade, under the engine lock."""
+ dll='extracted/swgame.dll'
+ ident=dll+'.id'
+ expected='44de09fa728a3ae1ecd01731666ae62a20cad28f03631253668f82c4d8d4265a'
+ if pending.exists() or not any(k in old[m] for k in (dll,ident) for m in ('live','original')):return False
+ if 'version 0.7.1-beta.1' not in (game/'sw-manifest.txt').read_text('utf-8-sig').splitlines():return False
+ tag=path(game,ident)
+ if not tag.is_file() or tag.read_bytes().strip()!=b'4b84ee9f4e2915de':return False
+ hashes={dll:expected,ident:digest(tag)}
+ stale=[k for k,h in hashes.items() if old['live'].get(k,old['original'].get(k,h))!=h]
+ if not stale or digest(path(game,dll))!=expected:return False
+ backup=Path(tempfile.mkdtemp(prefix='backup-4b84-',dir=home))
+ shutil.copyfile(state,backup/'state.json')
+ for k in stale:
+  saved=path(base,k)
+  if saved.is_file():
+   dest=backup/saved.name
+   shutil.copyfile(saved,dest)
+   if digest(saved)!=digest(dest):raise IOError('CPU 兼容版旧备份校验失败')
+ if read(backup/'state.json')!=old or read(state)!=old or pending.exists() or any(digest(path(game,k))!=h for k,h in hashes.items()):
+  raise ValueError('修复期间游戏文件或管理器记录发生变化，已停止。')
+ for k in stale:
+  old['live'].pop(k,None)
+  old['original'].pop(k,None)
+ write(state,old)
+ return True
+
 def apply(names,hp_choice=None,gameplay_choice=None,difficulty_choice=None,request=None):
  with tempfile.TemporaryDirectory(dir=home,prefix='swmm-') as scratch:
   apply_in(names,Path(scratch),hp_choice,gameplay_choice,difficulty_choice,request)
@@ -188,6 +216,7 @@ def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice
    path(d,k)
    if k in sources:raise ValueError('两个模组修改同一文件，请只勾选其中一个：'+k)
    sources[k]=p;live[k]=digest(p) if p else None
+ repaired_cpu=reconcile_compat07(old)
  base_boot=live.get("extracted/romfs/Pack/Bootup.pack")
  compatible=base_boot in RELICS_MODIFIER_PACKS or base_boot==POEM_BOOTUP
  selected=[n for n in names if n.lower().endswith(".bnp") and not (mods/n).is_dir()]
@@ -310,6 +339,7 @@ def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice
    if digest(path(game,k))!=live.get(k,original[k]):raise IOError(k)
   write(state,{'names':names,'options':options,'original':original,'live':live,'monster_hp':hp_setting,'monster_hp_effective':hp_enabled,'gameplay_cheats':sorted(flags),'difficulty':difficulty});pending.unlink()
  except BaseException:recover();raise
+ if repaired_cpu:note='已备份并修复 CPU 兼容版旧记录。'+note
  (home/"dll-status.txt").write_text(note,"utf8")
  if undo.exists():shutil.rmtree(undo)
 def main():

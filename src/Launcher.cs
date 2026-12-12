@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 partial class Manager {
@@ -79,7 +80,7 @@ partial class Manager {
  if(c.SelectedIndex<0){var first=(D)((ComboBoxItem)c.Items[0]).Tag;c.SelectedIndex=c.Items.Add(new ComboBoxItem{Content="保留当前 · "+value(first.Keys.First())});}
  initial[c]=c.SelectedIndex;}MakePanes(text);}
  static bool Dirty(){return staged.Count>0||initial.Any(v=>v.Key.SelectedIndex!=v.Value);}
- static void Idle(){if(busy||Process.GetProcessesByName("savagewind").Length>0||Process.GetProcessesByName("Savage Wind Configuration").Length>0)throw new Exception("请等操作结束，并先退出游戏和原版设置。");}
+ static void Idle(){if(busy||Process.GetProcessesByName("Savage Wind Co-op").Length>0||Process.GetProcessesByName("savagewind").Length>0||Process.GetProcessesByName("Savage Wind Configuration").Length>0)throw new Exception("请等操作结束，并先退出游戏和原版设置。");}
  static void Save(){
  if(!Dirty())return;Idle();string text=Config();
  foreach(var v in initial.Where(x=>x.Key.SelectedIndex!=x.Value)){
@@ -93,38 +94,114 @@ partial class Manager {
  if(File.Exists(ini))File.Replace(tmp,ini,ini+".manager.bak");else File.Move(tmp,ini);Settings();}
  static Brush ColorOf(string s){return (Brush)new BrushConverter().ConvertFromString(s);}
 
- static string[] titles={"首页","画面","模组","游戏文件","存档","更新与回滚","游戏","操作","音频","语言","amiibo","常规","关于","作弊","高难度","模组检索","制作 BNP"};
- static string[] icons={"f015","f108","f12e","f07b","f0c7","f021","f11b","f1de","f028","f0ac","f005","f013","f05a","f11b","f005","f002","f1b2"};
+ static string[] titles={"首页","画面","模组","游戏文件","存档","更新与回滚","游戏","操作","音频","语言","amiibo","常规","关于","作弊","高难度","模组发现","制作 BNP","联机"};
+ static string[] icons={"f015","f108","f12e","f07b","f0c7","f021","f11b","f1de","f028","f0ac","f005","f013","f05a","f11b","f005","f002","f1b2","f0c0"};
  static Dictionary<int,Button> nav=new Dictionary<int,Button>();
  static bool modern,testing;
  static int active;
  static TextBox log;
  static WrapPanel actions;
  static string updater="SW Update.exe", sw="savagewind.exe";
+ static bool AnimateUI(){return !testing && SystemParameters.ClientAreaAnimation;}
+ static void Glide(Animatable target,DependencyProperty property,double end,int ms,double? start=null){
+    double from=start??(double)target.GetValue(property);
+    target.BeginAnimation(property,null);target.SetValue(property,end);
+    if(AnimateUI()&&Math.Abs(from-end)>.001)target.BeginAnimation(property,new DoubleAnimation(from,end,TimeSpan.FromMilliseconds(ms)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop});
+ }
+ static void Fade(UIElement el,double end,int ms,double? start=null){
+    double from=start??el.Opacity;
+    el.BeginAnimation(UIElement.OpacityProperty,null);el.Opacity=end;
+    if(AnimateUI())el.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(from,end,TimeSpan.FromMilliseconds(ms)){FillBehavior=FillBehavior.Stop,EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}});
+ }
+ static void EnterPage(FrameworkElement pane){
+    if(!AnimateUI()||!win.IsVisible)return;
+    var slide=pane.RenderTransform as TranslateTransform;
+    if(slide==null){slide=new TranslateTransform();pane.RenderTransform=slide;}
+    Glide(slide,TranslateTransform.YProperty,0,185,slide.HasAnimatedProperties?Math.Min(slide.Y,5):8);
+    Fade(pane,1,165,Math.Min(.62,pane.Opacity));
+ }
+ static void SwitchLook(Button btn,bool enabled){
+    var track=btn.Content as Border;
+    if(track==null){
+       btn.Width=54;btn.Padding=new Thickness(4,5,4,5);btn.Background=Brushes.Transparent;
+       track=new Border{Width=42,Height=23,CornerRadius=new CornerRadius(12),Background=new SolidColorBrush(),Child=new Ellipse{Width=17,Height=17,Fill=Brushes.White,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(3),RenderTransform=new TranslateTransform()}};
+       btn.Content=track;
+    }
+    var color=(SolidColorBrush)track.Background;
+    var before=color.Color;var after=((SolidColorBrush)ColorOf(enabled?"#1489D6":"#495361")).Color;
+    color.Color=after;
+    if(btn.IsLoaded&&AnimateUI())color.BeginAnimation(SolidColorBrush.ColorProperty,new ColorAnimation(before,after,TimeSpan.FromMilliseconds(125)){FillBehavior=FillBehavior.Stop});
+    var knob=(TranslateTransform)track.Child.RenderTransform;
+    if(btn.IsLoaded)Glide(knob,TranslateTransform.XProperty,enabled?19:0,145);
+    else knob.X=enabled?19:0;
+    System.Windows.Automation.AutomationProperties.SetItemStatus(btn,enabled?"开":"关");
+ }
+ static ScrollViewer scrolling;
+ static double goal,origin;
+ static Stopwatch wheelClock=new Stopwatch();
+ static System.Windows.Threading.DispatcherTimer wheelTimer;
+ static void StopScroll(){if(wheelTimer!=null)wheelTimer.Stop();scrolling=null;}
+ static void Motion(){
+    wheelTimer=new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render){Interval=TimeSpan.FromMilliseconds(15)};
+    wheelTimer.Tick+=(s,e)=>{
+      var view=scrolling;if(view==null||!view.IsVisible){StopScroll();return;}
+      double t=Math.Min(1,wheelClock.Elapsed.TotalMilliseconds/155);
+      view.ScrollToVerticalOffset(goal+(origin-goal)*Math.Pow(1-t,3));
+      if(t>=1)StopScroll();
+    };
+    win.PreviewMouseDown+=(s,e)=>StopScroll();
+    win.PreviewKeyDown+=(s,e)=>StopScroll();
+    win.PreviewMouseWheel+=(s,e)=>{
+      if(!AnimateUI()||e.Handled||SystemParameters.WheelScrollLines<=0||System.Windows.Input.Keyboard.Modifiers!=System.Windows.Input.ModifierKeys.None)return;
+      for(DependencyObject v=e.OriginalSource as Visual;v is Visual;v=VisualTreeHelper.GetParent(v)){
+        if(v is Slider||v is TextBox||v is ComboBox)return;
+        var view=v as ScrollViewer;
+        if(view==null||view.ScrollableHeight<=0)continue;
+        if(view.CanContentScroll||view.VerticalScrollBarVisibility==ScrollBarVisibility.Disabled)return;
+        origin=view.VerticalOffset;
+        double delta=-e.Delta/120d*SystemParameters.WheelScrollLines*25;
+        if(view!=scrolling||delta*(goal-origin)<0)goal=origin;
+        goal=Math.Min(view.ScrollableHeight,Math.Max(0,goal+delta));
+        scrolling=view;wheelClock.Restart();wheelTimer.Start();e.Handled=true;break;
+      }
+    };
+    RoutedEventHandler thumb=(s,e)=>{
+      var c=e.OriginalSource as CheckBox;if(c==null||!c.IsLoaded||c.Template==null||!AnimateUI())return;
+      var knob=c.Template.FindName("thumb",c) as Ellipse;if(knob==null)return;
+      var move=new TranslateTransform();knob.RenderTransform=move;
+      Glide(move,TranslateTransform.XProperty,0,145,c.IsChecked==true?-18:18);
+    };
+    win.AddHandler(CheckBox.CheckedEvent,thumb);win.AddHandler(CheckBox.UncheckedEvent,thumb);
+
+ }
+
+
  static void Init(){
+ Motion();
  Find<Image>("Brand").Source=new BitmapImage(new Uri(P.Combine(home,"wordmark.png")));modern=build.StartsWith("0.7.");log=Find<TextBox>("Output");actions=Find<WrapPanel>("Actions");
  var side=Find<StackPanel>("Sidebar");
  var glyph=new GlyphTypeface(new Uri(P.Combine(home,"icons.ttf")));
- foreach(int j in new[]{0,3,4,2,15,16,14,5,6,7,1,8,9,10,13,11,12}){
+ foreach(int j in new[]{0,3,4,2,15,16,14,17,5,6,7,1,8,9,10,13,11,12}){
  int i=j;if(i==6)side.Children.Add(new TextBlock{Text="设置",Margin=new Thickness(12,18,0,6),Foreground=Brushes.Gray});
- var row=new StackPanel{Orientation=Orientation.Horizontal,Width=128};
+ var row=new StackPanel{Orientation=Orientation.Horizontal,Width=146};
+ row.Children.Add(new Border{Width=3,CornerRadius=new CornerRadius(2),Background=ColorOf("#57C3FF"),Margin=new Thickness(0,0,13,0),Opacity=0});
  var outline=glyph.GetGlyphOutline(glyph.CharacterToGlyphMap[glyph.CharacterToGlyphMap.ContainsKey(Convert.ToInt32(icons[i],16))?Convert.ToInt32(icons[i],16):0xf12e],16,16);
  row.Children.Add(new System.Windows.Shapes.Path{Data=outline,Stretch=Stretch.Uniform,Fill=ColorOf("#B6D8F2"),Width=16,Height=16,Margin=new Thickness(0,0,13,0),VerticalAlignment=VerticalAlignment.Center});
- row.Children.Add(new TextBlock{Text=titles[i]});var btn=new Button{Content=row,Margin=new Thickness(0,1,0,1),Padding=new Thickness(4,9,4,9)};
+ row.Children.Add(new TextBlock{Text=titles[i],VerticalAlignment=VerticalAlignment.Center});var btn=new Button{Content=row,Margin=new Thickness(0,1,0,1),Padding=new Thickness(4,9,4,9)};
  btn.Click+=(a,b)=>Guard(()=>Page(i));side.Children.Add(btn);nav[i]=btn;}
  Find<Border>("Banner").Background=new ImageBrush(new BitmapImage(new Uri(P.Combine(home,"native-full.png")))){Viewbox=new Rect(.235,.115,.718,.255),Stretch=Stretch.Fill};
- ButtonAction("Native",()=>External(false));ButtonAction("HomePlay",()=>External(true));ButtonAction("QuickMods",()=>Page(2));
+ ButtonAction("Native",()=>External(false));ButtonAction("HomePlay",()=>External(true));ButtonAction("QuickMods",()=>Page(2));ButtonAction("FindMods",()=>Page(15));ButtonAction("QuickCoop",()=>Page(17));
  }
  static void Card(string label,int dest){
  var row=new DockPanel{Margin=new Thickness(2,7,2,7)};
- var btn=new Button{Content=titles[dest],Width=120,Padding=new Thickness(8)};btn.Click+=(a,b)=>Guard(()=>Page(dest));DockPanel.SetDock(btn,Dock.Right);row.Children.Add(btn);
+ var btn=new Button{Content=titles[dest]+"   ›",Width=120,Padding=new Thickness(8)};btn.Click+=(a,b)=>Guard(()=>Page(dest));DockPanel.SetDock(btn,Dock.Right);row.Children.Add(btn);
  row.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,ToolTip=label});
  Find<StackPanel>("Cards").Children.Add(row);}
  static void Add(string title,Action click){
  var b=new Button{Content=title,Margin=new Thickness(0,0,8,8)};b.Click+=(a,e)=>Guard(click);actions.Children.Add(b);}
  static bool Confirm(string s){return MessageBox.Show(win,s,"Savage Wind",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;}
  static void Clean(){
- Idle();if(GameplayFlags().Count!=0)throw new Exception("请先关闭动作作弊和守护者助战。");if(!modern&&MonsterHpActive())throw new Exception("请先在作弊菜单关闭怪物显血。");if(apply.IsEnabled||current.Length!=0||Pending())throw new Exception("请先在模组页关闭全部模组并应用，恢复原版后再继续。");
+ Idle();if(GameplayFlags().Count!=0)throw new Exception("请先关闭动作作弊和守护者助战。");if(!modern&&MonsterHpActive())throw new Exception("请先停用显血 BNP 并应用。如仍有旧版补丁，请在常规中还原。");if(apply.IsEnabled||current.Length!=0||Pending())throw new Exception("请先在模组页关闭全部模组并应用，恢复原版后再继续。");
  if(Dirty())throw new Exception("请先保存设置。");}
  static string Quote(string s){if(s.Contains("\"")||s.Contains("\n")||s.EndsWith("\\"))throw new Exception("输入无效");return "\""+s+"\"";}
  static async void RunTool(string tool,string args,Action<string> done=null,bool visible=false){
@@ -215,15 +292,16 @@ try {
  static void Row(StackPanel p,string label,FrameworkElement control){
  var r=new DockPanel();control.VerticalAlignment=VerticalAlignment.Center;DockPanel.SetDock(control,Dock.Right);r.Children.Add(control);
  r.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,12,0)});
- p.Children.Add(new Border{Background=ColorOf("#212429"),CornerRadius=new CornerRadius(5),MinHeight=49,Padding=new Thickness(16,7,14,7),Margin=new Thickness(0,0,6,3),Child=r});}
+ p.Children.Add(new Border{Background=ColorOf("#20252D"),CornerRadius=new CornerRadius(8),MinHeight=50,Padding=new Thickness(16,7,14,7),Margin=new Thickness(0,0,6,3),Child=r});}
  static void LinkRow(int i,string label,string button,Action fn){
  var b=new Button{Content=button,Width=174,Padding=new Thickness(8)};b.Click+=(a,e)=>Guard(fn);Row(panes[i],label,b);}
  static void ShowPane(int i){
- foreach(string n in new[]{"Save","Advanced","UndoSettings"})Find<Button>(n).Visibility=(i==12||i>=14||(i==13&&!modern))?Visibility.Collapsed:Visibility.Visible;
+ foreach(string n in new[]{"Save","Advanced","UndoSettings"})Find<Button>(n).Visibility=(i==12||i>=14||i==13)?Visibility.Collapsed:Visibility.Visible;
  if(i==14)DifficultyPane();
- if(i==15&&panes[i].Children.Count==0)BrowsePane(panes[i]);
+ if(i==15){if(panes[i].Children.Count==0)BrowsePane(panes[i]);if(!testing)reloadDiscovery();}
+ if(i==17)CoopPane();
  if(i==16&&panes[i].Children.Count==0)MakePane(panes[i]);
- if(i==13&&!modern){LegacyMonsterHp();GameplayRows();}
+ 
  Find<TextBlock>("PaneTitle").Text=titles[i];var view=Find<ScrollViewer>("SettingsView");view.Content=panes[i];view.ScrollToTop();}
  static bool MonsterHpActive(){
  var data=new JavaScriptSerializer{MaxJsonLength=int.MaxValue}.Deserialize<D>(File.ReadAllText(P.Combine(home,"state.json")));
@@ -266,30 +344,23 @@ try {
  var ids=controls.Where(v=>v.Value.IsChecked==true).Select(v=>v.Key).ToArray();
  RunTool(P.Combine(home,"python","python.exe"),Quote(P.Combine(home,"engine.py"))+" --difficulty "+string.Join(" ",ids),msg=>{Load();Page(14);});});}
  static void GameplayRows(){
- var pane=panes[13];var flags=GameplayFlags();
+ var pane=panes[13];var flags=GameplayFlags();pane.Children.Clear();pane.Children.Add(Note("退出游戏后切换，修改会立即应用到当前游戏。"));Section(pane,"动作");
  foreach(var item in new[]{new[]{"jump","超级跳"},new[]{"rush","简单突袭（完美闪避）"},new[]{"parry","简易盾反"},new[]{"guardians","守护者助战（王国守护者）"}}){
- string id=item[0];bool enabled=flags.Contains(id);
- var button=new Button{Content=enabled?"开   ●":"●   关",Width=66,Background=ColorOf(enabled?"#0077CB":"#434950")};
+ string id=item[0];bool enabled=flags.Contains(id);if(id=="guardians")Section(pane,"助战");
+ var button=new Button();SwitchLook(button,enabled);
  if(id=="guardians")button.ToolTip="大型守护者会攻击敌人，仍可能误伤你。守护者 amiibo 改为召唤步行守护者，狼林克生命无限。\nGuardians of the Kingdom · kento1911 · Switch 1.9.0";
  System.Windows.Automation.AutomationProperties.SetName(button,item[1]);Row(pane,item[1],button);
  button.Click+=(a,e)=>Guard(()=>{Idle();if(apply.IsEnabled)throw new Exception("请先应用或刷新模组选择。");
  RunTool(P.Combine(home,"python","python.exe"),Quote(P.Combine(home,"engine.py"))+" --gameplay "+id+(enabled?" off":" on"),msg=>{Load();Settings();Page(13);});});}}
- static void LegacyMonsterHp(){
- var pane=panes[13];pane.Children.Clear();bool enabled=MonsterHpActive();
- var button=new Button{Content=enabled?"开   ●":"●   关",Width=66,Background=ColorOf(enabled?"#0077CB":"#434950")};
- System.Windows.Automation.AutomationProperties.SetName(button,"始终显示怪物血量数字");
- Row(pane,"始终显示怪物血量数字",button);
- button.Click+=(a,e)=>Guard(()=>{
- Idle();if(apply.IsEnabled)throw new Exception("请先应用或刷新模组选择。");
- RunTool(P.Combine(home,"python","python.exe"),Quote(P.Combine(home,"engine.py"))+" --set-monster-hp "+(enabled?"off":"on"),msg=>{Load();ShowPane(13);});});}
  static void MakePanes(string text){
- staged.Clear();panes.Clear();foreach(int i in new[]{1,6,7,8,9,10,13,11,12,14,15,16})panes[i]=new StackPanel();
+ staged.Clear();panes.Clear();foreach(int i in new[]{1,6,7,8,9,10,13,11,12,14,15,16,17})panes[i]=new StackPanel();
  Section(panes[12],"作者与项目　·　管理器 "+OnlineRelease.Version);
  AboutLink("冬月爱吃沙丁鱼　·　作者主页","FuyutsukiSDY");
  AboutLink("SavageWind 自制模组管理器","FuyutsukiSDY/SavageWind-ModManager");
  Section(panes[12],"鸣谢　·　感谢以下项目的原作者与贡献者");
  AboutLink("Savage Wind　·　原版移植与启动器","Revivedx/SavageWindRecomp");
  AboutLink("phatnguyen-v1　·　BotW Progress Map 地图导航","phatnguyen-v1/botw-progress");
+ AboutLink("Jaumjvrs · Savage Wind Co-op 联机","Jaumjvrs/SavageWind-Coop");
  AboutLink("SWMM　·　模组安装与合并","ustruct/SWMM");
  AboutLink("BCML　·　BNP 格式与合并机制","NiceneNerd/bcml");
   AboutLink("UKMM　·　SWMM 的底层合并工具","GingerAvalanche/ukmm");
@@ -305,20 +376,21 @@ try {
  LinkRow(10,"本地 amiibo 文件","打开文件夹",()=>Folder("amiibo"));
  LinkRow(11,"游戏安装位置","打开游戏目录",()=>Folder(""));
  LinkRow(11,"更新与回滚","管理版本",()=>Page(5));
+ if(!modern&&MonsterHpActive())LinkRow(11,"旧版显血补丁仍在使用，更新游戏前需还原","还原旧版补丁",()=>{Idle();if(apply.IsEnabled||Dirty())throw new Exception("请先应用更改并保存设置。");if(Confirm("还原旧版显血补丁并停用已识别的显血 BNP？"))RunTool(P.Combine(home,"python","python.exe"),Quote(P.Combine(home,"engine.py"))+" --set-monster-hp off",msg=>{Load();Settings();Page(11);});});
  LinkRow(11,"启动选项与高级配置","打开原版配置 ↗",()=>External(false));
  int page=0;
  foreach(string line in File.ReadAllLines(P.Combine(home,"fields.txt"))){
  if(string.IsNullOrWhiteSpace(line))continue;
  var a=line.Split(' ');int number;
  if(int.TryParse(a[0],out number)){page=number;Section(panes[page],a[1]);continue;}
- string key=a[0];if(!modern&&key=="enemy_hp_numbers")continue;var match=Regex.Match(text,Pattern(key));string old=match.Groups[1].Value.Trim();
+ string key=a[0];if(key=="enemy_hp_numbers")continue;var match=Regex.Match(text,Pattern(key));string old=match.Groups[1].Value.Trim();
  Action<string> set=v=>{if(v==old)staged.Remove(key);else staged[key]=v;Mark();};
  FrameworkElement control;
  if(!match.Success)control=new TextBlock{Text="此版本配置未提供",Foreground=Brushes.Gray};
  else if(a.Length==2){
  var b=new Button{Width=66,Padding=new Thickness(3)};
  bool on=old!="0"&&old!="off";bool prior=on;
- Action paint=()=>{b.Background=ColorOf(on?"#0077CB":"#434950");b.Content=on?"开   ●":"●   关";};
+ Action paint=()=>SwitchLook(b,on);
  paint();b.Click+=(sender,e)=>{on=!on;paint();set(on==prior?old:on?"1":"0");};control=b;}
  else if(a.Length==3&&!a[2].Contains(":")){
  var parts=a[2].Split('/');double val;
@@ -335,7 +407,7 @@ try {
  if(box.SelectedIndex<0)box.SelectedIndex=box.Items.Add(new ComboBoxItem{Content="保留当前设置",Tag=old});
  box.SelectionChanged+=(sender,e)=>set((string)((ComboBoxItem)box.SelectedItem).Tag);control=box;}
  System.Windows.Automation.AutomationProperties.SetName(control,a[1]);Row(panes[page],a[1],control);}
- if(modern)GameplayRows();
+ GameplayRows();
  foreach(var c in initial.Keys)c.SelectionChanged+=(a,e)=>Mark();
  if(panes.ContainsKey(active))ShowPane(active);Mark();}
  static void Mark(){Find<Button>("Save").Content=Dirty()?"保存全部更改":"保存设置";Find<Button>("UndoSettings").IsEnabled=Dirty();}
@@ -508,8 +580,18 @@ try {
  static void Page(int i){
  if(slots!=null){Find<DockPanel>("Tools").Children.Remove(slots);slots=null;log.Visibility=Visibility.Visible;}
 
- active=i;
- foreach(var pair in nav){pair.Value.Background=ColorOf(pair.Key==i?"#292D33":"#101114");pair.Value.Foreground=ColorOf(pair.Key==i?"#71C7FF":"#D2D6DC");}
+ StopScroll();int previous=active;active=i;
+ foreach(var pair in nav){
+   bool selected=pair.Key==i;var b=pair.Value;
+   b.Background=selected?ColorOf("#1E3446"):Brushes.Transparent;b.Foreground=ColorOf(selected?"#83D5FF":"#CCD4DF");
+   var panel=(StackPanel)b.Content;var marker=panel.Children[0];
+   if(marker.Opacity!=(selected?1:0))Fade(marker,selected?1:0,140);
+   ((System.Windows.Shapes.Path)panel.Children[1]).Fill=selected?ColorOf("#70CBFF"):ColorOf("#A5B7C9");
+ }
+ if(previous!=i){
+    if(nav.ContainsKey(i)&&nav[i].IsLoaded)nav[i].BringIntoView();
+    EnterPage(Find<FrameworkElement>(i==0?"Hero":i==2?"Collection":i>=6?"Settings":"Tools"));
+ }
  for(int j=0;j<4;j++)Find<FrameworkElement>(new[]{"Hero","Settings","Collection","Tools"}[j]).Visibility=j==(i>=6?1:Math.Min(i,3))?Visibility.Visible:Visibility.Collapsed;
  if(i==0){
  Find<StackPanel>("Cards").Children.Clear();

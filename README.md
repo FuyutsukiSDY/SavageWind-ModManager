@@ -9,15 +9,25 @@
 | 项目 | 本管理器中的用途 |
 | --- | --- |
 | [Savage Wind 原版](https://github.com/Revivedx/SavageWindRecomp) | 游戏移植本体与官方启动器。需要查找原版、官方设置或游戏更新时请访问这里。 |
+| [SavageWind-Coop](https://github.com/Jaumjvrs/SavageWind-Coop) | Jaumjvrs 开发的联机插件，需单独安装。 |
 | [SWMM](https://github.com/ustruct/SWMM) | 用于安装、合并模组。SWMM 的底层合并工具源自 [UKMM](https://github.com/GingerAvalanche/ukmm)。 |
 | [Botw-Savediter 汉化版](https://github.com/kailous/Botw-Savediter) | 本地存档编辑器使用的中文界面。其上游为 [Marc Robledo 的存档编辑器](https://github.com/marcrobledo/savegame-editors)。 |
 | [BotW Progress Map](https://github.com/phatnguyen-v1/botw-progress) | phatnguyen-v1 开发的本地地图与存档进度工具，基于 v0.4.1（MIT）。本版兼容缺少坐标的服装来源。 |
 
-## v2.2 模组检索与 BNP 制作
+## v2.4 模组发现、联机与界面更新
+
+- 保留深色布局，优化侧栏、页面切换、滚动、开关和模组排序的过渡。首页新增模组发现与联机入口。
+- 移除作弊页的怪物血量开关。独立显血 BNP 和游戏原版设置不受影响。
+- 修复 GameBanana 检索误报无结果，进入模组发现后按筛选条件自动加载图文列表。
+- 加入 SavageWind-Coop 联机入口，支持指定的 SW 0.7.1-beta.1 构建。插件需另行获取，请先应用模组和高难度组件，再从联机页启动。本地分屏启动已验证，跨机器联机尚未验证。
+- 保留特殊 CPU 兼容修复，识别已验证的 DLL 与 ID 组合，处理升级后残留的旧记录。
+
+SW 0.6 如需清除旧版显血补丁，请先停用显血 BNP 并应用，再到「常规」中选择「还原旧版补丁」。
+
 
 [下载安装包](https://github.com/FuyutsukiSDY/SavageWind-ModManager/releases/latest/download/manager-setup.exe) · [查看发布记录](https://github.com/FuyutsukiSDY/SavageWind-ModManager/releases)
 
-- **模组检索**  参考 [SWMM 的检索界面](https://github.com/ustruct/SWMM/blob/main/app/src/ui/browser.rs)，从 [GameBanana](https://gamebanana.com/) 按 Switch 或 Wii U 检索。留空可浏览榜单。请核对作者、版本和文件说明，再下载导入。导入后仍需勾选并应用。离线可继续使用本地模组。
+- **模组发现**  参考 [SWMM 的检索界面](https://github.com/ustruct/SWMM/blob/main/app/src/ui/browser.rs)，从 [GameBanana](https://gamebanana.com/) 按 Switch 或 Wii U 检索。留空可浏览榜单。请核对作者、版本和文件说明，再下载导入。导入后仍需勾选并应用。离线可继续使用本地模组。
 - **制作 BNP**  填写模组信息，选择只含改动资源的文件夹。支持 Switch 标题 ID 目录、romfs、aoc1，以及 Wii U 的 content 和 aoc/0010。请把输出保存在源目录外。工具会打包目录内的资源，不会自动对比原版或生成参数差分日志。
 - **排序**  拖住左侧点阵手柄到同组目标行后松开，也可点右侧上下箭头微调。调整后点击「应用模组」。
 
@@ -52,7 +62,7 @@ SW 0.6 的旧 CPU 兼容构建 `6b368760feeef2a0` 可在「模组」中重新适
 从[正式发布页](https://github.com/FuyutsukiSDY/SavageWind-ModManager/releases/latest)下载 manager-setup.exe，选择游戏目录安装。启动后在后台检查本仓库的签名清单；发现新版会在窗口标题提示，可在「更新与回滚」下载。离线或服务不可用时正常使用，不会自动下载或安装。旧日期版继续使用原有更新入口迁移到 v1.0；安装方式由旧客户端决定。
 
 ## 后续发版
-修改 src 下对应代码，递增 src/version.txt 中的两段数字版本（1.0、1.1、1.2，以此类推）。在 Windows x64 安装 Python 3.12 和 .NET Framework 4.x，从 v2.2 的 Release 下载 manager-dependencies.zip 依赖包到本目录。运行以下命令。签名工具可用 PowerShell 7。
+修改 src 下对应代码，递增 src/version.txt 中的两段数字版本（1.0、1.1、1.2，以此类推）。在 Windows x64 安装 Python 3.12 和 .NET Framework 4.x，从 v2.4 的 Release 下载 manager-dependencies.zip 依赖包到本目录。运行以下命令。签名工具可用 PowerShell 7。
 ```powershell
 python -m pip install py7zr==1.1.4 pyinstaller==6.22.3
 python build.py
@@ -77,6 +87,6 @@ v1.1 起，ZIP 和 BNP 都从游戏根目录的 `mods` 导入与读取。首次�
 
 ### v1.4 · 作弊菜单和第二荒野系列 DLL
 
-在「作弊」中切换「始终显示怪物血量数字」。SW 0.6 在退出游戏后点击开关即应用，关闭可还原当前模组对应的 DLL。提供原生显血配置的 SW 0.7 使用游戏设置，点击「保存设置」生效。
+v1.4 至 v2.3 可在「作弊」中切换「始终显示怪物血量数字」。SW 0.6 在退出游戏后点击开关即应用，关闭可还原当前模组对应的 DLL。提供原生显血配置的 SW 0.7 使用游戏设置，点击「保存设置」生效。
 
 SW 0.7 每夜版 202612070021（构建 82b4531e3d8307d8）支持单第二荒野、第二荒野＋林可儿、第二荒野＋失落遗迹和三合一的已识别 DLL。已应用模组的用户可在「模组」页点击「重新适配 DLL」。管理器使用本机编译缓存并核对输出文件，其他构建会显示各自的适配状态。
