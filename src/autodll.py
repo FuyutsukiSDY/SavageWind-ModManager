@@ -48,7 +48,12 @@ def port(blob,recipe):
   data[i:i+len(old)]=new
   return at
  if recipe in ('budget','both'):
-  p=edit('48894640b90000f000ba00002801',5,bytes.fromhex('0000f000'),bytes.fromhex('00008001'))
+  standard='48894640b90000f000ba00002801'
+  alternate='48c7060000f00048894640488d83e074b3ff'
+  if bytes.fromhex(standard) in data and bytes.fromhex(alternate) in data:
+   raise ValueError('预算字段不唯一')
+  pattern,start=(alternate,3) if bytes.fromhex(alternate) in data else (standard,5)
+  p=edit(pattern,start,bytes.fromhex('0000f000'),bytes.fromhex('00008001'))
   q=edit('4889489048b9000030000000100048894898488b86e8000000',6,bytes.fromhex('0000300000001000'),bytes.fromhex('0000600000002000'))
   if not 0<q-p<1200:raise ValueError('预算字段布局改变')
  if recipe in ('slots','both'):
@@ -127,7 +132,7 @@ def integrate(home,game,old,sources,live,scratch):
   old['original'][key]=original
  sources[key]=temp;live[key]=h
  if local_output is not None and not recipe.startswith('second-wind-'):return '容量补丁已按本机 DLL 校验并启用。'
- if local_output is not None:return label+' DLL 已按本机编译缓存重建并启用。'
+ if local_output is not None:return reason+label+' DLL 已按本机构建校验并启用。'
  if profile:return label+' DLL 已按本机构建重新生成并校验，已启用。'
  if values:return '已识别并迁移容量：%d 格，资源 %g / %g / %g MiB。'%(values[0],*(v/1048576 for v in values[1:]))
  return '已在当前游戏 DLL 上自动适配并校验：'+{'slots':'200 格容量','budget':'资源扩容','both':'200 格容量和资源扩容'}[recipe]+'。'

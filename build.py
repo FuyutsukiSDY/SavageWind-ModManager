@@ -29,6 +29,9 @@ maker.mkdir(exist_ok=True)
 subprocess.run([sys.executable,'-m','PyInstaller','--clean','--noconfirm','--onefile',
                 '--distpath',out,'--workpath',maker/'build','--specpath',maker,
                 src/'gameplay/makebnp.py'],check=True)
+subprocess.run([sys.executable,'-m','PyInstaller','--clean','--noconfirm','--onefile',
+               '--collect-data','rstb','--name','difficulty-fix','--distpath',out,'--workpath',maker/'build',
+               '--specpath',maker,src/'difficulty_fix.py'],check=True)
 with zipfile.ZipFile(deps) as dep:
  (out/'Linkle.ico').write_bytes(dep.read('ModManager/Linkle.ico'))
  compile('模组管理器.exe',['/r:System.Windows.Forms.dll','/r:System.Xaml.dll','/r:System.Web.Extensions.dll',*['/r:'+str(net/'WPF'/(n+'.dll')) for n in ('PresentationCore','PresentationFramework','WindowsBase','WindowsFormsIntegration')]],[src/'Launcher.cs',src/'Workshop.cs',src/'Browse.cs',src/'Coop.cs',src/'Online.cs',out/'OnlineRelease.cs'])
@@ -48,12 +51,26 @@ with zipfile.ZipFile(deps) as dep:
   from pack_variant import pack_variant
   variant='ModManager/difficulty/sword12.zip'
   delta=pack_variant(dep.read('ModManager/difficulty/sword09.zip'),dep.read(variant))
+  # Replace just the stale actor diff from the pinned dependency archive.
+  import io
+  purple='ModManager/difficulty/map02.zip'
+  fixed=io.BytesIO()
+  with zipfile.ZipFile(io.BytesIO(dep.read(purple))) as original,zipfile.ZipFile(fixed,'w') as updated:
+   for item in original.infolist():
+    data=original.read(item)
+    if item.filename=='Actor/ActorInfo.product.byml':
+     data=(src/'difficulty/map02-actor.bin').read_bytes()
+    updated.writestr(item,data)
   for name in dep.namelist():
+   if name==purple:
+    z.writestr(name,fixed.getvalue())
+    continue
    if name==variant:
     z.writestr(variant+'.delta',delta)
     continue
    if not name.startswith('ModManager/SaveEditor/site/') and name not in owned.values() and name!='模组管理器.exe':z.writestr(name,dep.read(name))
   for k,name in owned.items():z.write(src/k,name)
+  z.write(out/'difficulty-fix.exe','ModManager/difficulty-fix.exe')
   z.write(out/'makebnp.exe','ModManager/gameplay/makebnp.exe')
   z.write(map_file,'ModManager/progress-map/BotWProgressMap.exe')
   z.write(out/'模组管理器.exe','模组管理器.exe')

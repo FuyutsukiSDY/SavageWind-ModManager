@@ -172,11 +172,32 @@ def reconcile_compat07(old):
  if pending.exists() or not any(k in old[m] for k in (dll,ident) for m in ('live','original')):return False
  if 'version 0.7.1-beta.1' not in (game/'sw-manifest.txt').read_text('utf-8-sig').splitlines():return False
  tag=path(game,ident)
- if not tag.is_file() or tag.read_bytes().strip()!=b'4b84ee9f4e2915de':return False
- hashes={dll:expected,ident:digest(tag)}
+ if not tag.is_file():return False
+ import re
+ ident_bytes=tag.read_bytes().strip()
+ if not re.fullmatch(rb'[0-9a-f]{16}',ident_bytes):return False
+ build_id=ident_bytes.decode()
+ current=digest(path(game,dll))
+ if not current:return False
+ tag_hash=digest(tag)
+ if current==old['live'].get(dll,old['original'].get(dll)) and old['live'].get(ident,old['original'].get(ident,tag_hash))==tag_hash:return False
+ if (build_id,current)!=('4b84ee9f4e2915de',expected):
+  catalog=home/'dll-catalog.json'
+  if not catalog.is_file():return False
+  native=read(catalog)['native']
+  if current in native:
+   if native[current]['id']!=build_id:return False
+  else:
+   from trio_rebuild import verify_stock
+   try:
+    with tempfile.TemporaryDirectory(dir=home) as scratch:
+     verify_stock(home,game,Path(scratch),path(game,dll).read_bytes(),build_id)
+   except (OSError,ValueError):return False
+  expected=current
+ hashes={dll:expected,ident:tag_hash}
  stale=[k for k,h in hashes.items() if old['live'].get(k,old['original'].get(k,h))!=h]
  if not stale or digest(path(game,dll))!=expected:return False
- backup=Path(tempfile.mkdtemp(prefix='backup-4b84-',dir=home))
+ backup=Path(tempfile.mkdtemp(prefix='backup-'+build_id[:4]+'-',dir=home))
  shutil.copyfile(state,backup/'state.json')
  for k in stale:
   saved=path(base,k)
@@ -277,6 +298,18 @@ def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice
   from bridge import merge_packaged
   stage=scratch/'difficulty';stage.mkdir()
   merged=merge_packaged(home,game,old,sources,[],stage,native=True,packages=[home/'difficulty'/(k+'.zip') for k in difficulty])
+  # Work against the same pre-overlay dump SWMM used. Never patch
+  # hardlinks in the projected input or the installed base mod in place.
+  fixed=stage/'corrected'
+  plan=stage/'difficulty-files.json'
+  write(plan,{k[len('extracted/'):]:str(p) for k,p in merged.items()})
+  proc=subprocess.run([home/'difficulty-fix.exe',stage/'extracted',plan,fixed,*difficulty],cwd=stage,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW,env=dict(os.environ,PYTHONUTF8='1'))
+  if proc.returncode:
+   raise ValueError('高难资源校验失败，已停止切换：'+proc.stderr.decode('utf8','replace')[-500:])
+  for rel in ('System/Resource/ResourceSizeTable.product.srsizetable','Actor/ActorInfo.product.sbyml'):
+   replacement=fixed/Path(rel).name
+   if replacement.is_file():merged['extracted/romfs/'+rel]=replacement
+  if not (fixed/'ResourceSizeTable.product.srsizetable').is_file():raise ValueError('未能生成高难资源表')
   for k,p in merged.items():
    path(game,k);sources[k]=p;live[k]=digest(p)
   note=' · '.join(filter(None,(note,'高难度已启用 '+str(len(difficulty))+' 项')))

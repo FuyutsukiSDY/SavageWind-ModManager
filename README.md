@@ -14,6 +14,12 @@
 | [Botw-Savediter 汉化版](https://github.com/kailous/Botw-Savediter) | 本地存档编辑器使用的中文界面。其上游为 [Marc Robledo 的存档编辑器](https://github.com/marcrobledo/savegame-editors)。 |
 | [BotW Progress Map](https://github.com/phatnguyen-v1/botw-progress) | phatnguyen-v1 开发的本地地图与存档进度工具，基于 v0.4.1（MIT）。本版兼容缺少坐标的服装来源。 |
 
+## v2.6 第二荒野系列 CPU 适配
+
+单第二荒野、第二荒野＋失落遗迹和三合一支持按 SW 0.7 编译缓存自动匹配。保留通用 x86-64-v2 和 v3，增加 Zen 1 至 5、Haswell、Skylake 和 Alder Lake 编译目标。匹配依据是编译文件内容，同一型号也可能使用不同目标。专用目标已做本地编译对照，仍需玩家实机验证。
+
+保留游戏自带 Zig 和完整编译缓存，关闭游戏后覆盖安装，在模组页重新应用。若看到「DLL 未启用」，请保留原缓存和 ModManager/dll-builds 下对应的 JSON 诊断文件。v2.6 包含 v2.5 的遗迹高难选项加载修复。
+
 ## v2.4 模组发现、联机与界面更新
 
 - 保留深色布局，优化侧栏、页面切换、滚动、开关和模组排序的过渡。首页新增模组发现与联机入口。
@@ -64,7 +70,7 @@ SW 0.6 的旧 CPU 兼容构建 `6b368760feeef2a0` 可在「模组」中重新适
 ## 后续发版
 修改 src 下对应代码，递增 src/version.txt 中的两段数字版本（1.0、1.1、1.2，以此类推）。在 Windows x64 安装 Python 3.12 和 .NET Framework 4.x，从 v2.4 的 Release 下载 manager-dependencies.zip 依赖包到本目录。运行以下命令。签名工具可用 PowerShell 7。
 ```powershell
-python -m pip install py7zr==1.1.4 pyinstaller==6.22.3
+python -m pip install py7zr==1.1.4 pyinstaller==6.22.3 oead==1.3.0 rstb==1.2.2
 python build.py
 ```
 本地构建完成后运行 out/manager-setup.exe。仅维护者发布在线更新时，需另行运行 sign.ps1 和 test-signature.ps1 完成签名及验证。每次将 out 下的 manager-setup.exe、manager-version.txt、manager-version.sig 和从 compat 原样复制的 manager-release.txt、manager-release.sig 上传至对应的 v主版本.次版本 标签。后两个文件固定指向旧客户端迁移包，请保留迁移标签和附件。发布为正式 Release，设置为 Latest。不要重新打包整套游戏。客户端使用公开的 releases/latest/download 地址检查，使用指定版本标签下载相应安装包。玩家若已安装相同或更高版本，不会降级。

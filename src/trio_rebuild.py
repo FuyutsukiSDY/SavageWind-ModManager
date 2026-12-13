@@ -81,6 +81,139 @@ def portable_object(raw):
     return bytes(data)
 
 
+def _native_order(cache,blob):
+    # Recover function addresses from the game's paired guest/host tables.
+    items=[];tables={};data=[]
+    for obj in sorted(cache.glob('*.o')):
+        raw=obj.read_bytes()
+        sections=struct.unpack_from('<H',raw,2)[0]
+        size=align=0
+        for i in range(20,20+40*sections,40):
+            if raw[i:i+8]!=b'.rdata\0\0':continue
+            size,p,r,_,count=struct.unpack_from('<IIIIH',raw,i+16)
+            align=1<<(((raw[i+38]>>4)&15)-1)
+            if not struct.unpack_from('<I',raw,36)[0]:
+                start=blob.index(raw[p:p+128])
+                data.append((start,obj.name,size,align))
+                if count==65535:count=struct.unpack_from('<I',raw,r)[0]-1;r+=10
+                offset=struct.unpack_from('<I',raw,r)[0]
+                if count*8==offset:
+                    for j in range(count):
+                        guest=struct.unpack_from('<Q',blob,start+j*8)[0]
+                        tables[guest]=struct.unpack_from('<Q',blob,start+offset+j*8)[0]
+            break
+        if not struct.unpack_from('<I',raw,36)[0]:continue
+        sym,n=struct.unpack_from('<II',raw,8)
+        names=sym+n*18
+        for i in range(sym,names,18):
+            if raw[i:i+4]!=bytes(4) or raw[i+12:i+14]!=b'\x01\0':continue
+            k=names+struct.unpack_from('<I',raw,i+4)[0]
+            if raw[k:k+2]==b'f_':
+                items.append((int(raw[k+2:raw.index(b'\0',k)],16),obj.name,size,align,struct.unpack_from('<I',raw,i+8)[0]))
+                break
+        else:raise ValueError("缺少函数地址："+obj.name)
+    order=sorted((tables[k]-delta,name,n,a) for k,name,n,a,delta in items)
+    remaining=sorted(data)
+    pos=remaining[0][0]
+    result=[]
+    for _,name,n,a in order:
+        # Data-only tables have no code address. Insert a table before the
+        # next section that would overlap it, including linker padding.
+        # verify_stock still requires an exact byte-for-byte reconstruction.
+        while remaining:
+            start,item,length,boundary=remaining[0]
+            if pos>start:raise ValueError('只读数据顺序不匹配')
+            end=((pos+a-1)&-a)+n if n else pos
+            if end<=start and ((pos+boundary-1)&-boundary)!=start:break
+            remaining.pop(0)
+            result.append(item)
+            pos=start+length
+        if n:pos=((pos+a-1)&-a)+n
+        result.append(name)
+    if not order or not data:raise ValueError("缺少本机链接顺序信息")
+    result.extend(row[1] for row in remaining)
+    return result
+
+def native_order(cache,blob):
+    try:
+        return _native_order(cache,blob)
+    except (IndexError,KeyError,struct.error,ValueError) as exc:
+        raise ValueError('无法还原本机链接顺序：'+str(exc)) from exc
+
+def verify_stock(home,game,scratch,blob,build_id):
+    if build_id.encode('ascii')+b'\0' not in blob:
+        raise ValueError('DLL 内部标识与本机构建记录不符')
+    timestamp=pe_timestamp(blob)
+    stock=dict(pairs={},budget=False,filename='swgame.dll')
+    if b'swgame.dll.tmp\0' in blob:
+        stock.update(filename='swgame.dll.tmp',order=native_order(game/'cache/gamecode',blob))
+    if link_recipe(home,game,scratch,stock,build_id,timestamp,True)!=blob:
+        raise ValueError('本机缓存重建出的原版 DLL 与当前原版不一致')
+    return stock
+
+def object_index(cache,rules):
+    """Read the cache once for all supported compiler targets."""
+    import re
+    index=[]
+    # Generated file names are only a search hint. Check every relevant object's
+    # complete normalized hash before accepting it, even if the stem matches.
+    hint=re.compile(rb'-(main_[0-9]+)\.obj\x00')
+    for obj in cache.glob('*.o'):
+        raw=obj.read_bytes()
+        match=hint.search(raw)
+        stem=match[1].decode() if match else obj.stem
+        if stem not in rules and match:continue
+        try:fingerprint=sha(portable_object(raw))
+        except (ValueError,struct.error):fingerprint=None
+        index.append((obj.name,stem,fingerprint))
+    return index
+
+
+def match_v2(cache,recipe,index=None):
+    rules=recipe['pairs']
+    wanted={rule[0]:stem for stem,rule in rules.items()}
+    if len(wanted)!=len(rules):raise ValueError('配方存在重复对象')
+    found={}
+    candidates={}
+    if index is None:index=object_index(cache,rules)
+    for name,stem,fingerprint in index:
+        if stem in rules:candidates.setdefault(stem,[]).append([name,fingerprint])
+        if fingerprint not in wanted:continue
+        target=wanted[fingerprint]
+        if target in found:raise ValueError('缓存存在多个相同对象：'+target)
+        found[target]=name
+    absent=set(rules)-found.keys()
+    if absent:
+        return None,dict(missing=sorted(absent-candidates.keys()),different=sorted(absent & candidates.keys()),candidates=candidates)
+    return dict(pairs={found[k]:v for k,v in rules.items()},budget=recipe['budget'],canonical=True),None
+
+
+def match_cpu(rec,cache,variant,failures):
+    recipes={}
+    if (rec/'v2.json').is_file():
+        recipes['x86_64_v2']=json.loads((rec/'v2.json').read_bytes())
+    if (rec/'tuned.json').is_file():
+        recipes.update(json.loads((rec/'tuned.json').read_bytes()))
+    rules={key:v[variant] for key,v in recipes.items() if variant in v}
+    if not rules:return None
+    index=object_index(cache,{stem for rule in rules.values() for stem in rule['pairs']})
+    matches={}
+    for target,rule in rules.items():
+        profile,problem=match_v2(cache,rule,index)
+        if problem:
+            failures[target]=problem
+            continue
+        # Different CPUs can emit identical code. Only merge identical results.
+        identity=(tuple(sorted((k,v[0],v[1]) for k,v in profile['pairs'].items())),profile['budget'])
+        aliases,resolved=matches.setdefault(identity,([],profile))
+        aliases.append(target)
+        resolved.setdefault('verified',{}).update(rule.get('verified',{}))
+    if len(matches)>1:raise ValueError('本机缓存匹配多套不同的 CPU 补丁，已停止自动选择')
+    if not matches:return None
+    aliases,profile=next(iter(matches.values()))
+    return '/'.join(aliases),profile
+
+
 def link_recipe(home,game,scratch,profile,build_id,timestamp,local=False):
     from autodll import port
     rec = home / 'trio07'
@@ -89,11 +222,21 @@ def link_recipe(home,game,scratch,profile,build_id,timestamp,local=False):
     cache = game / 'cache/gamecode'
     objs=sorted(cache.glob('*.o'));cc=game/'zig/zig.exe';rt=game/'zig/rt'
     if not objs or (not local and len(objs)!=1094) or not cc.is_file():raise ValueError('第二荒野系列重编需要此构建的完整编译缓存和 Zig。请先用原版启动器完成游戏编译。')
+    flags=[]
+    if 'order' in profile:
+        by_name={obj.name:obj for obj in objs}
+        names=profile['order']
+        if len(names)!=len(objs) or set(names)!=set(by_name):raise ValueError('本机缓存已变化')
+        objs=[by_name[name] for name in names]
+        flags=['-fno-asynchronous-unwind-tables','-fno-unwind-tables','-fomit-frame-pointer']
     ordered=[];done=set()
     for obj in objs:
         if obj.name in pairs:
             raw=obj.read_bytes();before,after,delta=pairs[obj.name]
-            if sha(raw)!=before:
+            if profile.get('canonical'):
+                raw=portable_object(raw)
+                if sha(raw)!=before:raise ValueError('编译对象已变化：'+obj.name)
+            elif sha(raw)!=before:
                 alt=portable.get(after)
                 if not alt:raise ValueError('没有兼容的对象补丁：'+obj.name)
                 raw=portable_object(raw)
@@ -109,7 +252,7 @@ def link_recipe(home,game,scratch,profile,build_id,timestamp,local=False):
         if proc.returncode:raise ValueError('第二荒野系列重编失败：'+proc.stderr.decode('utf8','replace')[-600:])
     inc=game/'gamelib-src';entry=scratch/'entry.o';rsp=scratch/'trio.rsp';out=scratch/profile['filename']
     rsp.write_text('\n'.join(ordered),'utf8')
-    run('cc','-O1','-DGAMELIB_ID="'+build_id+'"','-I'+str(inc),'-c',inc/'gamelib_entry.c','-o',entry)
+    run('cc','-O1',*flags,'-DGAMELIB_ID="'+build_id+'"','-I'+str(inc),'-c',inc/'gamelib_entry.c','-o',entry)
     run('lld-link','@'+str(rt/'link.rsp'),'-TIMESTAMP:'+str(timestamp),'-LIBPATH:'+str(rt),'-OUT:'+str(out),entry,'@'+str(rsp),game/'savagewind.dll.a')
     b=out.read_bytes()
     if profile['budget']:
@@ -137,38 +280,70 @@ def local_build(home,game,scratch,profiles,variant,blob,original,requested):
         with tempfile.NamedTemporaryFile(dir=folder,delete=False,mode='w',encoding='utf8') as f:
             json.dump(record,f,ensure_ascii=False,indent=2)
         os.replace(f.name,folder/(variant+'.json'))
+    previous=folder/(variant+'.json')
+    try:
+        saved=json.loads(previous.read_bytes())
+        if not isinstance(saved,dict):saved={}
+    except (OSError,ValueError):saved={}
     register('checking','正在检查本机编译输入')
     try:
         build_id=(game/'extracted/swgame.dll.id').read_text().strip()
         if not re.fullmatch('[0-9a-fA-F]{16}',build_id):raise ValueError('本机构建标识格式不符')
         record['id']=build_id
         timestamp=pe_timestamp(blob)
+        if build_id.encode('ascii')+b'\0' not in blob or sha(blob)!=original:
+            raise ValueError('本机原版与构建标识或指纹不符')
         cache=game/'cache/gamecode'
         matched={}
         fingerprints={}
         normalized={}
         portable=json.loads((home/'trio07/portable.json').read_bytes())
+        failures={}
         for base,variants in profiles.items():
             profile=variants.get(variant)
             if not profile:continue
+            missing=[]
+            different=[]
             for name,(before,after,delta) in profile['pairs'].items():
                 if name not in fingerprints:
                     obj=cache/name
                     fingerprints[name]=sha(obj.read_bytes()) if obj.is_file() else None
-                if fingerprints[name]!=before:
-                    alt=portable.get(after)
-                    if not fingerprints[name] or not alt:break
-                    if name not in normalized:
-                        try:normalized[name]=sha(portable_object((cache/name).read_bytes()))
-                        except (ValueError,struct.error):normalized[name]=None
-                    if normalized[name]!=alt[0]:break
+                if fingerprints[name]==before:continue
+                if not fingerprints[name]:
+                    missing.append(name)
+                    continue
+                alt=portable.get(after)
+                if name not in normalized:
+                    try:normalized[name]=sha(portable_object((cache/name).read_bytes()))
+                    except (ValueError,struct.error):normalized[name]=None
+                if not alt or normalized[name]!=alt[0]:different.append(name)
+            if missing or different:
+                failures[base]={'missing':missing,'different':different}
             else:
                 identity=(tuple(sorted((k,v[0],v[1]) for k,v in profile['pairs'].items())),profile['budget'])
                 matched[identity]=base,profile
-        if not matched:raise ValueError('本机缓存缺少补丁所需对象，或这些对象与现有方案不匹配')
+        expected_result=None
+        if not matched:
+            selected=match_cpu(home/'trio07',cache,variant,failures)
+            if selected:
+                expected_result=selected[1]['verified'].get(original)
+                matched['cpu']=selected
+        if not matched:
+            record.update(profiles=failures,fingerprints=fingerprints,normalized=normalized)
+            if not failures:raise ValueError('没有对应的模组编译方案')
+            best=min(failures.values(),key=lambda f:(len(f['missing'])+len(f['different']),len(f['missing'])))
+            absent=len(best['missing'])
+            changed=len(best['different'])
+            detail='本机缓存与最接近的方案相比，缺少 %d 个指定文件，另有 %d 个文件内容不匹配'%(absent,changed)
+            if build_id=='4b84ee9f4e2915de':
+                detail+='。当前为 4b84 兼容构建，现有第二荒野方案未匹配，请保留原缓存'
+            raise ValueError(detail+'。诊断见 ModManager/dll-builds/'+original+'/'+variant+'.json')
         if len(matched)!=1:raise ValueError('匹配到多套不同的补丁，无法唯一选择')
         base,profile=next(iter(matched.values()))
         record['recipe_base']=base
+        if profile.get('canonical'):
+            record['target']=base.replace('x86_64_v','x86-64-v')
+            record['objects']=sorted(profile['pairs'])
         # The game links objects in generator completion order. Independent clean
         # builds can differ even when the complete mod build is reproducible.
         catalog=json.loads((home/'dll-catalog.json').read_bytes())['native']
@@ -181,14 +356,31 @@ def local_build(home,game,scratch,profiles,variant,blob,original,requested):
             record.update(recipe_base=known,result=sha(output))
             register('built','本机缓存重新链接的模组 DLL 与已验证成品完全一致')
             return output,''
-        stock={'pairs':{},'budget':False,'filename':'swgame.dll'}
-        if sha(link_recipe(home,game,scratch,stock,build_id,timestamp,True))!=original:
-            raise ValueError('本机缓存重建出的原版 DLL 与当前原版不一致')
+        record['recipe']=sha(json.dumps([1,profile['pairs'],profile['budget']],sort_keys=True).encode())
+        cached=folder/(variant+'.dll')
+        if saved.get('status')=='built' and all(saved.get(k)==v for k,v in record.items() if k not in ('status','detail')):
+            try:
+                output=cached.read_bytes()
+                if sha(output)==saved.get('result') and (not expected_result or saved['result']==expected_result):
+                    record['result']=saved['result']
+                    register('built','已校验并复用本机成品')
+                    return output,'已校验并复用本机补丁缓存。'
+                del output
+            except OSError:pass
+        stock=verify_stock(home,game,scratch,blob,build_id)
         # Keep the original export name and timestamp for the local build.
-        output=link_recipe(home,game,scratch,dict(stock,pairs=profile['pairs'],budget=profile['budget']),build_id,timestamp,True)
+        output=link_recipe(home,game,scratch,dict(stock,pairs=profile['pairs'],budget=profile['budget'],canonical=profile.get('canonical',False)),build_id,timestamp,True)
         record['result']=sha(output)
+        if expected_result and record['result']!=expected_result:
+            raise ValueError('CPU 补丁成品与直接编译的参考结果不一致')
+        tmp=folder/(variant+'.tmp')
+        try:
+            tmp.write_bytes(output)
+            os.replace(tmp,cached)
+        except OSError:
+            tmp.unlink(missing_ok=True)
         register('built','原版重建一致，模组目标文件已逐项校验')
-        return output,''
+        return output,'已匹配 '+record['target']+' 兼容方案。' if profile.get('canonical') else ''
     except (OSError,ValueError) as exc:
         register('unmatched',str(exc))
         return None,str(exc)
