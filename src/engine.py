@@ -430,6 +430,7 @@ def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice
    if capacity:note=' · '.join(filter(None,('材料上限 9999' if stack else '','近战、弓、盾及快捷栏各 %d 格，防具 %d 件，后页词条同步保存'%(capacity,208 if capacity==200 else 400),'高难度已启用' if difficulty else '','守护者助战已启用' if 'guardians' in flags else '')))
  new=dict(names=names,options=options,original=dict(old['original']),live=live,monster_hp=hp_setting,monster_hp_effective=hp_enabled,gameplay_cheats=sorted(flags),difficulty=difficulty,capacity=capacity)
  new['stack9999']=bool(stack and capacity)
+ if new['stack9999']:new['arrowPages']=True
  new['verified_merges']={k:val[:2] for k,val in receipts.items() if live.get(k)==val[1]}
  new['_reused']=sum(v[2] for v in receipts.values());new['_full']=full
  publish(old,new,sources)

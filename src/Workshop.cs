@@ -204,7 +204,7 @@ partial class Manager {
     var s=json2.Deserialize<D>(File.ReadAllText(P.Combine(home,"state.json")));
     current=Items(s["names"]).Cast<string>().ToArray();
     appliedPicks=s.ContainsKey("options")?(D)s["options"]:new D();
-    if(StackSupported()&&s.ContainsKey("capacity")&&Convert.ToInt32(s["capacity"])>0&&!s.ContainsKey("stack9999"))mergeDirty=true;
+    if(StackSupported()&&s.ContainsKey("capacity")&&Convert.ToInt32(s["capacity"])>0&&(!s.ContainsKey("stack9999")||(Convert.ToBoolean(s["stack9999"])&&!s.ContainsKey("arrowPages"))))mergeDirty=true;
     appliedCapacity=ReadCapacity(s);Find<CheckBox>("Gear200").IsChecked=appliedCapacity==200;
     FillList(current,appliedPicks);
  }

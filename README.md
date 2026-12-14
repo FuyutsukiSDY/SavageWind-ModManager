@@ -18,7 +18,11 @@
 
 作者：冬月爱吃沙丁鱼
 
-**玩家只需下载 [manager-setup.exe](https://github.com/FuyutsukiSDY/SavageWind-ModManager/releases/download/v3.182880/manager-setup.exe)**。关闭游戏和管理器，选择包含 `savagewind.exe` 的游戏目录，覆盖安装后重新应用模组。也可在旧版管理器的「更新与回滚」中检查更新。请提前备份存档。
+**玩家只需下载 [manager-setup.exe](https://github.com/FuyutsukiSDY/SavageWind-ModManager/releases/download/v3.182881/manager-setup.exe)**。关闭游戏和管理器，选择包含 `savagewind.exe` 的游戏目录，覆盖安装后重新应用模组。也可在旧版管理器的「更新与回滚」中检查更新。请提前备份存档。
+
+### 在线修复版 3.182881
+
+修复背包扩容后弓箭页不显示箭矢的问题，支持 100 格和 200 格方案，弓填满或箭矢跨页时按本页内容显示。保留原有容量和存档。更新后请重新应用模组。
 
 ### 在线修复版 3.182880
 
@@ -37,7 +41,7 @@
 
 本包不含游戏本体和模组底包。`manager-dependencies.zip` 仅供源码构建，其余清单与签名供在线更新使用。
 
-安装包 SHA-256 `5e5b8d2f743517666034db9f42e1cfca86c7cbfea28eeb2cef412138c83988c5`
+安装包 SHA-256 `56dcd8e38092e90169c5c9bd737fde1db37a1c1804cb61b854a443d0f4154912`
 
 ## 地图导航和模组制作
 
