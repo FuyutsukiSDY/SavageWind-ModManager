@@ -414,15 +414,19 @@ def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice
  capacity=0;stack=None
  if 'version 0.7.' in (game/'sw-manifest.txt').read_text('utf-8-sig')[:256]:
   from pouch import stack_profile
-  stack=stack_profile(home,game,old)
-  local=bool(stack) or (home/'pouch-local/profiles.json').is_file()
   choice=(request or {}).get('capacity',old.get('capacity') or 100)
-  if not local and (old.get('capacity') or choice==200):raise ValueError('缺少本机扩容配置，请恢复配置后再应用。')
+  stack_error='未找到匹配的扩容规则，请核对 swgame.dll.id、游戏版本和管理器安装文件。'
+  if names or choice==200 or old.get('capacity'):
+   try:stack=stack_profile(home,game,old)
+   except (ValueError,OSError) as error:stack_error='本机扩容校验失败：'+str(error)
+  local=bool(stack) or (home/'pouch-local/profiles.json').is_file()
+  if not local and (choice==200 or old.get('capacity')):raise ValueError(stack_error)
+  if names and not local:note=' · '.join(filter(None,(note,'未启用扩容：'+stack_error)))
   if local or (home/'pouch_resources.exe').is_file():
    from pouch import prepare,BOOT,TABLE,ACTOR
    for key in (BOOT,TABLE,ACTOR):
     reference.setdefault(key,path(base if key in old['live'] else game,key))
-   capacity=prepare(home,old,sources,live,scratch,reference,choice,local and (bool(names) or choice==200),bool(selected or swmm or difficulty))
+   capacity=prepare(home,old,sources,live,scratch,reference,choice,local and (bool(names) or choice==200),bool(selected or swmm or difficulty),stack=stack)
    if capacity:note=' · '.join(filter(None,('材料上限 9999' if stack else '','近战、弓、盾及快捷栏各 %d 格，防具 %d 件，后页词条同步保存'%(capacity,208 if capacity==200 else 400),'高难度已启用' if difficulty else '','守护者助战已启用' if 'guardians' in flags else '')))
  new=dict(names=names,options=options,original=dict(old['original']),live=live,monster_hp=hp_setting,monster_hp_effective=hp_enabled,gameplay_cheats=sorted(flags),difficulty=difficulty,capacity=capacity)
  new['stack9999']=bool(stack and capacity)

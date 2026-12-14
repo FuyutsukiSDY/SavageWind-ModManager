@@ -20,15 +20,33 @@ def check_save(p,k):
         count=sum(1 for n in items if n and n.startswith(prefix))
         if count>limit:raise ValueError(f'{p.parent.parent.name}/{p.parent.name} {label}已有 {count} 件，上限 {limit}，已停止切换。')
 def stack_profile(home,game,old):
+    import trio_rebuild as tr, tempfile
     index=home/'trio07/stack.json'
     if not index.is_file() or not (game/(DLL+'.id')).is_file():return None
     db=json.loads(index.read_bytes())
     ident=(game/(DLL+'.id')).read_text().strip()
+    rec=next((r for r in db['cpus'].values() if r['id']==ident),None)
+    if rec is None:return None
     native=(home/'original' if DLL in old['live'] else game)/DLL
-    original=sha(native)
-    for cpu,rec in db['cpus'].items():
-        if (rec['native'],rec['id'])==(original,ident):return db,rec
-    return None
+    blob=native.read_bytes()
+    original=tr.sha(blob)
+    if DLL in old['live'] and old['original'].get(DLL)!=original:
+        raise ValueError('原版 DLL 备份与应用记录不一致，请保留备份并核对游戏版本。')
+    if original==rec['native']:return db,rec
+    # A stock PE contains the player's own link time. Only normalize the
+    # timestamp for comparison, never write the normalized bytes to disk.
+    tr.pe_timestamp(blob)
+    offset=struct.unpack_from('<I',blob,60)[0]+8
+    stamp={'82b4531e3d8307d8':1796605103,'4b84ee9f4e2915de':1797073249}.get(ident)
+    normalized=hashlib.sha256()
+    normalized.update(memoryview(blob)[:offset])
+    if stamp is not None:normalized.update(struct.pack('<I',stamp))
+    normalized.update(memoryview(blob)[offset+4:])
+    if stamp is None or normalized.hexdigest()!=rec['native']:
+        # A different link order must reproduce the original byte for byte.
+        with tempfile.TemporaryDirectory(dir=home,prefix='verify-pouch-') as tmp:
+            tr.verify_stock(home,game,Path(tmp),blob,ident)
+    return db,dict(rec,native=original)
 
 def stack_image(home,game,scratch,db,rec,requested,k):
     import trio_rebuild as tr
@@ -69,7 +87,7 @@ def excess_materials(game):
     return ''
 
 
-def prepare(home,old,sources,live,scratch,ref,k,enabled,overlays):
+def prepare(home,old,sources,live,scratch,ref,k,enabled,overlays,stack=None):
     game=home.parent
     folder=home/'pouch-local'
     def current(key):
@@ -78,7 +96,7 @@ def prepare(home,old,sources,live,scratch,ref,k,enabled,overlays):
         for p in (game/'save').glob('save_*/*/game_data.sav'):check_save(p,0)
     if enabled:
         if k not in (100,200):raise ValueError('无效的容量方案')
-        stack=stack_profile(home,game,old)
+        if stack is None:stack=stack_profile(home,game,old)
         if stack:
             db,rec=stack
             requested=ref.get(DLL)
