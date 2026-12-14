@@ -49,12 +49,17 @@ def scalars(z,entry):
 
 def compare(entries):
     import zipfile
-    seen={};changed=set();count=0
+    fields={}
     for name,package,member in entries:
         with zipfile.ZipFile(package) as z:
-            for k,v in scalars(z,z.getinfo(member)).items():
-                if k in seen and seen[k][0]!=name and seen[k][1]!=v:
-                    changed.update((name,seen[k][0]));count+=1
-                seen[k]=(name,v)
-    return changed,count
-
+            entry=z.getinfo(member)
+            if entry.file_size>4*1024*1024:raise ValueError('参数文件过大')
+            for k,v in scalars(z,entry).items():
+                fields.setdefault(k,{})[name]=v
+    changed=set();count=0;samples=[]
+    for k,owners in fields.items():
+        if len({(type(v),v) for v in owners.values()})<2:continue
+        changed.update(owners);count+=1
+        if len(samples)<4:
+            samples.append('/'.join(map(str,k))[:180]+'  ｜  '+' → '.join(n+' = '+repr(v)[:60] for n,v in owners.items())+'  （按顺序预计采用最后一项）')
+    return changed,count,samples

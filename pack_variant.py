@@ -20,3 +20,27 @@ def pack_variant(reference, variant):
             literal(start);out.write(struct.pack('<ii',r[0],end-start));cursor=end
     literal(len(variant))
     return out.getvalue()
+
+def pack_tool(basis,tool):
+    """Use the existing SWD1 format to reuse identical runtime entries, byte for byte."""
+    from PyInstaller.archive.readers import CArchiveReader
+    def records(path):
+        a=CArchiveReader(str(path))
+        for offset,length,*_ in a.toc.values():
+            if length>1024:yield a._start_offset+offset,length
+    ref=basis.read_bytes();data=tool.read_bytes()
+    bank={ref[i:i+n]:i for i,n in records(basis)}
+    result=io.BytesIO()
+    result.write(b'SWD1'+hashlib.sha256(data).digest()+struct.pack('<i',len(data)))
+    cursor=0
+    def literal(end):
+        if end>cursor:
+            result.write(struct.pack('<ii',-1,end-cursor));result.write(data[cursor:end])
+    for pos,size in sorted(records(tool)):
+        match=bank.get(data[pos:pos+size])
+        if match is None or pos<cursor:continue
+        literal(pos)
+        result.write(struct.pack('<ii',match,size))
+        cursor=pos+size
+    literal(len(data))
+    return result.getvalue()

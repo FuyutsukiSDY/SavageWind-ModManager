@@ -8,6 +8,27 @@ ACTOR='romfs/Actor/ActorInfo.product.sbyml'
 TABLE='romfs/System/Resource/ResourceSizeTable.product.srsizetable'
 def raw(data):
     return bytes(oead.yaz0.decompress(data)) if data[:4]==b'Yaz0' else data
+def packed(data):
+    plain=bytes(data)
+    for level in (7,5,1):
+        compressed=bytes(oead.yaz0.compress(plain,level=level))
+        try:
+            if raw(compressed)==plain:return compressed
+        except (ValueError,RuntimeError):pass
+    raise ValueError('资源压缩回读不一致，已停止切换')
+def write_actors(dest,doc):
+    if 'Hashes' not in doc or 'Actors' not in doc or len(doc['Hashes'])!=len(doc['Actors']):
+        raise ValueError('角色表缺少索引或记录')
+    for attempt in range(2):
+        binary=bytes(oead.byml.to_binary(doc,False))
+        try:
+            if oead.byml.from_binary(binary)!=doc:continue
+            encoded=packed(binary)
+            dest.write_bytes(encoded)
+            data=dest.read_bytes()
+            if data==encoded and raw(data)==binary and load(dest)==doc:return len(binary)
+        except (ValueError,KeyError,RuntimeError):pass
+    raise ValueError('角色表完整性校验失败，已停止切换')
 def load(path):
     return oead.byml.from_binary(raw(path.read_bytes()))
 def reconcile(base,files,out,large_trial=False):
@@ -19,7 +40,7 @@ def reconcile(base,files,out,large_trial=False):
         ref=load(base/ACTOR)
         current=load(files[ACTOR])
         def rows(obj):
-            if len(obj['Hashes'])!=len(obj['Actors']):raise ValueError('角色表索引不完整')
+            if 'Hashes' not in obj or 'Actors' not in obj or len(obj['Hashes'])!=len(obj['Actors']):raise ValueError('角色表索引不完整')
             return {int(k)&0xffffffff:v for k,v in zip(obj['Hashes'],obj['Actors'])}
         originals=rows(ref)
         merged=rows(current)
@@ -55,7 +76,7 @@ def reconcile(base,files,out,large_trial=False):
             current['Hashes']=oead.byml.Array([oead.U32(k) for k in keys])
             current['Actors']=oead.byml.Array([merged[k] for k in keys])
             dest=out/Path(ACTOR).name
-            dest.write_bytes(oead.yaz0.compress(oead.byml.to_binary(current,big_endian=False)))
+            write_actors(dest,current)
             check=load(dest)
             if {k:(a.get('name'),int(a.get('instSize',0))) for k,a in rows(check).items()}!=expected:raise ValueError('角色表回读校验失败')
             files[ACTOR]=dest
@@ -88,7 +109,7 @@ def reconcile(base,files,out,large_trial=False):
     buf=io.BytesIO()
     table.write(buf,False)
     dest=out/Path(TABLE).name
-    dest.write_bytes(oead.yaz0.compress(buf.getvalue()))
+    dest.write_bytes(packed(buf.getvalue()))
     check=ResourceSizeTable(raw(dest.read_bytes()),False)
     if check.crc32_map!=table.crc32_map or check.name_map!=table.name_map:raise ValueError('资源表回读校验失败')
     (out/'stats.json').write_text(json.dumps(stats),'utf8')

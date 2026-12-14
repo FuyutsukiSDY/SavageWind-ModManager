@@ -14,6 +14,12 @@ const I18N = (() => {
 })();
 const LOCALE = I18N.locale || 'en-US';
 const STR = I18N.strings || {};
+const managed = location.search.includes('manager=1');
+if(managed){
+ document.documentElement.classList.add('managed');
+ document.querySelector('h1').textContent='海拉鲁导航';
+
+}
 const fill = (s, vars) => (vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s);
 // t('key', {n: 3}): the text for `key` with {n} filled in. Values may hold markup (only from our own files);
 // callers escape what they fill in when the result goes into innerHTML.
@@ -607,13 +613,15 @@ function turnPlayer(p) {
 // four times a second for /api/live. Fast polls here while it answers, slow ones while it doesn't (game closed or
 // started without the variable), and none while switched off.
 const LIVE_MS = 250, LIVE_IDLE_MS = 2000;
-state.liveOn = store.get('live', true);
+state.liveOn = managed || store.get('live', true);
 state.live = null;
 state.liveReason = 'missing';
 let liveTimer = null;
 function setLive(p, reason) {
   const was = state.live;
+  const firstLive = managed && !state.live && p;
   state.live = p;
+  if(firstLive && map._loaded) {map.panTo(toLatLng(p),{animate:false});setFollow(true);}
   state.liveReason = p ? 'live' : reason || 'missing';
   if (!!was !== !!p || (was && p && (was.x !== p.x || was.y !== p.y || was.z !== p.z || was.heading !== p.heading))) renderPlayer();
   if (p && !was && isMini()) miniFollow();   // the game came up while the mini map is open
@@ -1022,7 +1030,7 @@ async function loadProgress() {
   state.progress = p;
   state.lastMtime = p.mtime;
   renderSummary(); renderLegend(); render(); renderQuests(); renderQuestTargets(); renderOutfits();
-  setStatus(t('status.live', { n: p.slot, time: new Date(p.mtime * 1000).toLocaleTimeString(LOCALE) }), 'live');
+  setStatus(t('status.live', { n: p.slot, time: new Date(p.mtime * 1000).toLocaleTimeString(LOCALE) }), state.live ? 'live' : '');
 }
 
 async function poll() {
@@ -1321,7 +1329,7 @@ async function openSetup(firstRun) {
     const st = await getJSON('/api/setup?scan=1');
     dataNote(st.data_dir, st.portable);
     $('#setup-foot').textContent = t('setup.version', { v: st.version }) + (st.install ? t('setup.folder', { path: st.install.path }) : '');
-    setup.candidates = st.candidates || [];
+    setup.candidates = managed ? [] : st.candidates || [];
     setup.current = st.ready && st.install ? st.install.path : null;
     $('#lan-step').hidden = firstRun;
     $('#live-step').hidden = firstRun;
@@ -1331,6 +1339,7 @@ async function openSetup(firstRun) {
     renderLang(st.lang);
     selectFolder(st.install && st.install.ok ? st.install : (setup.candidates[0] || null));
     if (st.job.running) watchJob();
+    else if(managed && st.ready) location.reload();
   } catch (e) {
     $('#cands').innerHTML = `<div class="err">${esc(tMsg(e.message))}</div>`;
   }
@@ -1351,7 +1360,7 @@ $('#lang-sel').onchange = async e => {
     await post('/api/lang', { lang: e.target.value });
     const st = await getJSON('/api/setup');
     if (st.job.running) watchJob();   // rebuilding names and quests in the new language, then reloads
-    else if (st.lang && st.lang.effective !== I18N.lang) location.reload();   // nothing to rebuild (e.g. not set up yet)
+    else if (!managed && st.lang && st.lang.effective !== I18N.lang) location.reload();   // nothing to rebuild (e.g. not set up yet)
   } catch (err) {
     $('#lang-msg').hidden = false;
     $('#lang-msg').textContent = tMsg(err.message);

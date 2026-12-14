@@ -53,7 +53,35 @@ def pack(src,out,name,author,version,desc):
         os.replace(dest,out)
     return str(len(files))+' 个资源文件 · '+info['platform']
 
+import hashlib
+def extract_fixed(source, stage):
+    import py7zr
+    with Path(source).open('rb') as stream:
+        if hashlib.file_digest(stream,'sha256').hexdigest()!='a2fc854908550fbace8554b2ef86cbfc851adfb68b3367adf12be7d686a67d16':
+            raise ValueError('原 BNP 校验失败')
+        stream.seek(0)
+        prefix='01007EF00011E000/romfs/'
+        with py7zr.SevenZipFile(stream) as archive:
+            targets=[n for n in archive.getnames() if n=='logs/shop.aamp' or n.startswith(tuple(prefix+s+'/' for s in ('Actor','Model','UI')))]
+            archive.extract(path=stage,targets=targets)
+    if sum(p.is_file() for p in Path(stage).rglob('*'))!=968:
+        raise ValueError('装备文件解包不完整')
+import hashlib
+def extract_blue(source, stage):
+    import py7zr
+    with Path(source).open('rb') as stream:
+        if hashlib.file_digest(stream,'sha256').hexdigest()!='46f76a33a915ecdd9452f2abadba29286d83831c28ff0ee820516b9861b03f37':
+            raise ValueError('原 BNP 校验失败')
+        stream.seek(0)
+        prefix='01007EF00011E000/romfs/'
+        with py7zr.SevenZipFile(stream) as archive:
+            targets=[n for n in archive.getnames() if n=='logs/shop.aamp' or n.startswith(tuple(prefix+s+'/' for s in ('Actor','Model','UI')))]
+            archive.extract(path=stage,targets=targets)
+    if sum(p.is_file() for p in Path(stage).rglob('*'))!=965:
+        raise ValueError('装备文件解包不完整')
 if __name__=='__main__':
+    if sys.argv[1]=='--extract-blue':extract_blue(sys.argv[2],sys.argv[3]);sys.exit(0)
+    if sys.argv[1]=='--extract-fixed':extract_fixed(sys.argv[2],sys.argv[3]);sys.exit(0)
     sys.stdout.reconfigure(encoding='utf-8')
     try: print(pack(*json.loads(Path(sys.argv[1]).read_text('utf-8-sig'))))
     except Exception as e: print(str(e));sys.exit(1)

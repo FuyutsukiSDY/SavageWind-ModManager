@@ -27,12 +27,62 @@ def install(src,dst):
  t=dst.parent/('.mod-'+uuid.uuid4().hex)
  try:shutil.copy2(src,t);os.replace(t,dst)
  finally:t.unlink(missing_ok=True)
+def publish(old,new,sources):
+ # Never use a directory scan or a cache index as the list of files to remove.
+ live=new['live'];previous=old['live'];original=new['original']
+ keys=sorted(set(previous)|set(live))
+ if len(set(k.casefold() for k in keys))!=len(keys):raise ValueError('新旧清单路径大小写不同，请先恢复原版')
+ changes=[];prior={};targets={}
+ for k in keys:
+  dst=path(game,k);now=digest(dst)
+  if k not in original:
+   if k in previous:raise ValueError('原始记录缺失 '+k)
+   original[k]=now
+   if now is not None:
+    backup=path(base,k);install(dst,backup)
+    if digest(backup)!=now:raise IOError('原版备份校验失败 '+k)
+  if now!=previous.get(k,original[k]):raise ValueError('游戏文件已被手动修改，已停止：'+k)
+  want=live.get(k,original[k]);targets[k]=want
+  if now==want:continue
+  src=sources[k] if k in sources else (path(base,k) if want else None)
+  if (digest(src) if src is not None else None)!=want:raise ValueError('资源校验失败 '+k)
+  prior[k]=now;changes.append((k,src))
+ undo=home/'undo'
+ if undo.is_symlink() or undo.is_junction():raise ValueError('回滚目录不能使用链接')
+ if undo.exists():shutil.rmtree(undo)
+ for k,_ in changes:
+  dst=path(game,k)
+  if prior[k] is not None:install(dst,path(undo,k))
+  if digest(path(undo,k))!=prior[k]:raise IOError('回滚备份校验失败 '+k)
+ new['switch_summary']=dict(checked=len(keys),written=len(changes),restored=sum(k not in live for k,_ in changes),reused=new.pop('_reused',0),full=new.pop('_full',False))
+ write(pending,{'before':old,'keys':list(prior),'prior':prior})
+ try:
+  for k,src in changes:
+   if digest(path(game,k))!=prior[k]:raise IOError('切换期间资源发生变化 '+k)
+   install(src,path(game,k))
+  for k in keys:
+   if digest(path(game,k))!=targets[k]:raise IOError('切换后校验失败 '+k)
+  write(state,new);pending.unlink()
+ except BaseException:recover();raise
+ if undo.exists():shutil.rmtree(undo,ignore_errors=True)
+
 def recover():
- if pending.exists():
-  j=read(pending)
-  for k in j['keys']:
-   p=path(home/'undo',k);install(p if p.exists() else None,path(game,k))
-  write(state,j['before']);pending.unlink()
+ if not pending.exists():return
+ j=read(pending);old=j['before'];prior=j.get('prior')
+ if prior is not None and set(prior)!=set(j['keys']):raise ValueError('切换记录不完整，已保留恢复资料')
+ undo=home/'undo'
+ if undo.is_symlink() or undo.is_junction():raise ValueError('回滚目录不能使用链接')
+ plan=[]
+ for k in j['keys']:
+  p=path(undo,k);original=old['original']
+  expected=prior[k] if prior is not None else old['live'].get(k,original.get(k,digest(p)))
+  if digest(p)!=expected:raise IOError('回滚备份缺失或损坏，已保留恢复资料 '+k)
+  plan.append((path(game,k),p if expected is not None else None,expected))
+ for dst,src,expected in plan:
+  install(src,dst)
+  if digest(dst)!=expected:raise IOError('恢复校验失败 '+str(dst))
+ write(state,old);pending.unlink()
+
 
 def cpu_hp_site(data,identity):
  import struct
@@ -221,6 +271,8 @@ def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice
  requested=(request if request is not None else old).get('options',{})
  options={n:v for n,v in requested.items() if n in names}
  if len(set(names))!=len(names):raise ValueError('重复选择了同一模组')
+ import conflicts
+ seen={}
  swmm=[]
  for n in names:
   if Path(n).name==n and n.endswith(".swmm") and (mods/n/"swmm-package.json").is_file():
@@ -230,13 +282,21 @@ def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice
   if n not in [p.name for p in mods.iterdir() if p.is_dir()]:raise ValueError('无效模组 '+n)
   d=mods/n
   if d.is_symlink() or d.is_junction():raise ValueError(str(d))
-  rows={p.relative_to(d).as_posix():p for p in (d/'extracted').rglob('*') if p.is_file()}
-  if not rows:raise ValueError(n+' 缺少 extracted 文件夹')
-  if (d/'remove.json').exists():rows.update({k:None for k in read(d/'remove.json')})
-  for k,p in rows.items():
-   path(d,k)
-   if k in sources:raise ValueError('两个模组修改同一文件，请只勾选其中一个：'+k)
-   sources[k]=p;live[k]=digest(p) if p else None
+  for k,p in conflicts.resources(d,path).items():
+   folded=k.casefold()
+   seen.setdefault(folded,[]).append((n,k,p))
+ full=bool(request and request.get('rebuild'))
+ if full:os.environ['SW_REBUILD']='1'
+ receipts={}
+ merged,questions,notes=conflicts.prepare(home,old,seen,scratch,receipts,full)
+ for records in seen.values():
+  prior,k,p=records[0]
+  if k in merged:p=merged[k]
+  else:
+   for n,other,q in records[1:]:
+    kind=conflicts.classify(k,p,other,q,digest)
+    if kind not in conflicts.SAFE:raise ValueError(conflicts.collision(kind,k,prior,n)+'。请打开冲突预检详情，选择字段取值或使用合并包。')
+  sources[k]=p;live[k]=digest(p) if p else None
  repaired_cpu=reconcile_compat07(old)
  base_boot=live.get("extracted/romfs/Pack/Bootup.pack")
  compatible=base_boot in RELICS_MODIFIER_PACKS or base_boot==POEM_BOOTUP
@@ -247,11 +307,12 @@ def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice
  hp_setting=old.get('monster_hp',False) if hp_choice is None else hp_choice
  hp_enabled=hp_setting or (bool(hp) and hp_choice is not False)
  selected=[n for n in selected if n not in hp]
+ reference=sources.copy()
  if selected or swmm or (request and request.get('export')):
   import workshop
   session=workshop.Session(home,old,mods,scratch)
   unmerged=sources.copy()
-  results=workshop.layers(session,sources,live,selected,swmm,options)
+  results=workshop.layers(session,sources,live,selected,swmm,options,names)
   if request and request.get('export'):
    workshop.export(session,unmerged,results,Path(request['export']))
    return
@@ -314,7 +375,9 @@ def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice
    path(game,k);sources[k]=p;live[k]=digest(p)
   note=' · '.join(filter(None,(note,'高难度已启用 '+str(len(difficulty))+' 项')))
  flags=set(old.get('gameplay_cheats',[]))
- if gameplay_choice is not None:
+ if isinstance(gameplay_choice,frozenset):
+  flags=set(gameplay_choice)
+ elif gameplay_choice is not None:
   flag,enabled=gameplay_choice
   if enabled: flags.add(flag)
   else: flags.discard(flag)
@@ -348,33 +411,26 @@ def apply_in(names,scratch,hp_choice=None,gameplay_choice=None,difficulty_choice
    if not p.is_file():raise ValueError('守护者助战输出不完整 '+rel)
    sources[k]=p;live[k]=digest(p)
   note=' · '.join(filter(None,(note,'守护者助战已启用')))
- keys=set(old['live'])|set(live); original=dict(old['original']);changes=[]
- for k in sorted(keys):
-  dst=path(game,k);now=digest(dst)
-  if k not in original:
-   original[k]=now
-   if now is not None:install(dst,path(base,k))
-  if now!=old['live'].get(k,original[k]):raise ValueError('游戏文件已被手动修改，已停止：'+k)
-  want=live.get(k,original[k])
-  if now!=want:
-   src=sources[k] if k in sources else (path(base,k) if want else None)
-   if src and digest(src)!=want:raise ValueError('资源校验失败 '+k)
-   changes.append((k,src))
- undo=home/'undo'
- if undo.exists():shutil.rmtree(undo)
- for k,_ in changes:
-  dst=path(game,k)
-  if dst.exists():install(dst,path(undo,k))
- write(pending,{'before':old,'keys':[k for k,_ in changes]})
- try:
-  for k,src in changes:install(src,path(game,k))
-  for k,_ in changes:
-   if digest(path(game,k))!=live.get(k,original[k]):raise IOError(k)
-  write(state,{'names':names,'options':options,'original':original,'live':live,'monster_hp':hp_setting,'monster_hp_effective':hp_enabled,'gameplay_cheats':sorted(flags),'difficulty':difficulty});pending.unlink()
- except BaseException:recover();raise
+ capacity=0;stack=None
+ if 'version 0.7.' in (game/'sw-manifest.txt').read_text('utf-8-sig')[:256]:
+  from pouch import stack_profile
+  stack=stack_profile(home,game,old)
+  local=bool(stack) or (home/'pouch-local/profiles.json').is_file()
+  choice=(request or {}).get('capacity',old.get('capacity') or 100)
+  if not local and (old.get('capacity') or choice==200):raise ValueError('缺少本机扩容配置，请恢复配置后再应用。')
+  if local or (home/'pouch_resources.exe').is_file():
+   from pouch import prepare,BOOT,TABLE,ACTOR
+   for key in (BOOT,TABLE,ACTOR):
+    reference.setdefault(key,path(base if key in old['live'] else game,key))
+   capacity=prepare(home,old,sources,live,scratch,reference,choice,local and (bool(names) or choice==200),bool(selected or swmm or difficulty))
+   if capacity:note=' · '.join(filter(None,('材料上限 9999' if stack else '','近战、弓、盾及快捷栏各 %d 格，防具 %d 件，后页词条同步保存'%(capacity,208 if capacity==200 else 400),'高难度已启用' if difficulty else '','守护者助战已启用' if 'guardians' in flags else '')))
+ new=dict(names=names,options=options,original=dict(old['original']),live=live,monster_hp=hp_setting,monster_hp_effective=hp_enabled,gameplay_cheats=sorted(flags),difficulty=difficulty,capacity=capacity)
+ new['stack9999']=bool(stack and capacity)
+ new['verified_merges']={k:val[:2] for k,val in receipts.items() if live.get(k)==val[1]}
+ new['_reused']=sum(v[2] for v in receipts.values());new['_full']=full
+ publish(old,new,sources)
  if repaired_cpu:note='已备份并修复 CPU 兼容版旧记录。'+note
  (home/"dll-status.txt").write_text(note,"utf8")
- if undo.exists():shutil.rmtree(undo)
 def main():
  lock=(home/'lock').open('a+b');lock.seek(0);msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
  if b'"savagewind.exe"' in subprocess.check_output(['tasklist','/FI','IMAGENAME eq savagewind.exe','/FO','CSV','/NH']).lower():raise ValueError('请先退出游戏。')

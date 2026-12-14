@@ -1,3 +1,4 @@
+from collections import Counter
 """Local UKMM/SWMM integration. Never modify a source archive or deploy via SWMM."""
 import subprocess,hashlib,json,os,shutil,sys,tempfile,zipfile,_winapi
 from pathlib import Path
@@ -93,6 +94,9 @@ ADAPTERS={
     241531604:('a2fc854908550fbace8554b2ef86cbfc851adfb68b3367adf12be7d686a67d16','blue_outfit_fixed_a2fc8549/blue_outfit.py'),
     240945032:('46f76a33a915ecdd9452f2abadba29286d83831c28ff0ee820516b9861b03f37','blue_outfit_patch_v3/blue_outfit.py')
 }
+def has_hook(home,hook):
+    return (home/hook).is_file() or (home/'compat_pack'/hook).is_file()
+
 def adapter(root):
     if root.suffix.lower()!='.bnp' or not root.is_file():return None
     entry=ADAPTERS.get(root.stat().st_size)
@@ -109,12 +113,13 @@ class Session:
         if n.endswith('.swmm'):return list(normalized(p))
         if p.suffix.lower()!='.bnp' or not p.is_file():raise ValueError('仅支持附加包 '+n)
         if n in self.memo:return self.memo[n]
-        key=hashlib.sha256((sha(p)+sha(self.h.parent/'sw-manifest.txt')+sha(self.h/'SWMM/swmm.exe')+n).encode()).hexdigest()
+        key=hashlib.sha256((sha(p)+sha(self.h.parent/'sw-manifest.txt')+sha(self.h/'SWMM/swmm.exe')+sha(self.h/'SWMM/settings.yml')+sha(Path(__file__))+sha(self.h/'swmm_mod.py')+n).encode()).hexdigest()
         folder=self.h/'cache-v2'/key
         cached=folder/'package.zip'
         stamp=folder/'sha256'
         if folder.is_symlink() or folder.is_junction() or stamp.is_symlink():raise ValueError('缓存目录异常')
-        if not (cached.is_file() and stamp.is_file() and sha(cached)==stamp.read_text()):
+        if cached.is_symlink():raise ValueError('不支持缓存链接')
+        if os.environ.get('SW_REBUILD')=='1' or not (cached.is_file() and stamp.is_file() and sha(cached)==stamp.read_bytes().decode('ascii','ignore')):
             dump=self.work/'clean'
             if not dump.exists():dump_tree(self.h,self.old,{},dump)
             w=self.work/key
@@ -128,7 +133,7 @@ class Session:
     def inspect(self,n):
         if Path(n).name!=n or ':' in n:raise ValueError('无效名称')
         hook=adapter(self.lib/n)
-        if hook:return dict(groups=[],info=('已安装专用适配器' if (self.h/hook).exists() else '缺少专用适配器，请先安装对应补丁')+' · '+hook)
+        if hook:return dict(groups=[],info=('已安装专用适配器' if has_hook(self.h,hook) else '缺少专用适配器，请先安装对应补丁')+' · '+hook)
         gs=[];info=[]
         for i,p in enumerate(self.files(n)):
             with zipfile.ZipFile(p) as z:
@@ -140,13 +145,15 @@ class Session:
             info.extend(str(x)[-1600:] for x in reports)
         return dict(groups=gs,info='\n'.join(info))
     def prepared(self,n,options):
-        if n not in options:return self.files(n) if n.endswith('.swmm') else [self.lib/n]
+        if n not in options:return self.files(n)
         picks=check(self.inspect(n)['groups'],options[n])
         return [select(p,i,picks,self.work/(hashlib.sha256(n.encode()).hexdigest()+str(i)+'.zip')) for i,p in enumerate(self.files(n))]
 
     def audit(self,names,options):
         owners={};lines=[];params=[];inner={};versions={};masters=[];base={};opaque=0
         from engine import path,digest
+        import conflicts
+        groups_by_path={}
         sources={};bnps=[];native=[]
         badges={n:'green' for n in names}
         def mark(names_,color):
@@ -161,23 +168,18 @@ class Session:
             if Path(n).name!=n or ':' in n or n in ('.','..',''):raise ValueError('无效名称')
             root=self.lib/n
             if root.is_symlink() or root.is_junction():raise ValueError('模组目录不能为链接')
-            if (root/'extracted').is_dir():
-                for p in (root/'extracted').rglob('*'):
-                    if p.is_file():
-                        k=p.relative_to(root/'extracted').as_posix()
-                        if k in base:lines.append('底包冲突  '+k);mark([base[k],n],'red')
-                        base[k]=n
-                        if k.startswith(('romfs/','aoc1/')):sources['extracted/'+k]=path(root,'extracted/'+k)
-                if (root/'remove.json').is_file():
-                    for key in json.loads((root/'remove.json').read_bytes()):
-                        path(root,key)
-                        if key.startswith(('extracted/romfs/','extracted/aoc1/')):sources[key]=None
+            if (root/'extracted').is_dir() and not (n.endswith('.swmm') and (root/'swmm-package.json').is_file()):
+                for key,p in conflicts.resources(root,path).items():
+                    groups_by_path.setdefault(key.casefold(),[]).append((n,key,p))
+                    k=key[len('extracted/'):]
+                    base.setdefault(k,n)
+                    if k.startswith(('romfs/','aoc1/')):sources.setdefault(key,p)
                 continue
             if n.endswith('.swmm'):native.append(n)
             else:bnps.append(n)
             if adapter(root):
                 special.append(n)
-                if not (self.h/adapter(root)).is_file():mark([n],'red')
+                if not has_hook(self.h,adapter(root)):mark([n],'red')
                 lines.append(n+'  '+self.inspect(n)['info']+'（专用层，不参与通用清单检查）')
                 continue
             try:
@@ -209,29 +211,40 @@ class Session:
                         lines.append('清单  '+n+'   '+str(len(paths))+' 项  '+str(meta['version']))
             except Exception as e:
                 opaque+=1;uncertain.add(n);mark([n],'unknown');lines.append('需专用适配或无法解析  '+n+'  '+str(e)[-300:])
+        merged,questions,notes=conflicts.prepare(self.h,self.old,groups_by_path,self.work)
+        sources.update(merged)
+        for k in merged:mark([n for n,_,_ in groups_by_path[k.casefold()]],'yellow')
+        report=notes+conflicts.analyze(self.h,self.old,{k:v for k,v in groups_by_path.items() if v[0][1] not in merged},mark)
         for n,k,v in masters:
             if k not in versions:mark([n],'red')
             lines.append('依赖  '+n+' → '+str(k)+'  要求 '+str(v)+'  检测到 '+versions.get(k,('', '未找到同名项'))[1])
         structured=set('pack sbactorpack sblarc ssarc sarc sbeventpack sbquestpack sbgamedata sbyml byml smubin bgdata srsizetable sbactorinfo sbmsg bxml bgparamlist bshop bdrop brecipe'.split())
         hits=[]
+        priority=[n for _,batch in layer_order(bnps,native,special,options,names,bool(groups_by_path)) for n in batch][::-1]
+        if priority:lines.insert(0,'附加包优先级（高 → 低）  '+' → '.join(priority))
         for k,mods in owners.items():
-            chain=([base[k]] if k in base else [])+list(dict.fromkeys(mods))
+            chain=[n for n,_,_ in groups_by_path.get(('extracted/'+k).casefold(),[])]+[n for n in priority if n in mods]
             if len(chain)<2:continue
+            if any(p is None for _,_,p in groups_by_path.get(('extracted/'+k).casefold(),[])):
+                mark(chain,'red')
+                hits.append('删除与附加包写入重叠  '+k+'  ｜  '+' ↔ '.join(chain))
+                continue
             label='尝试合并' if k.rsplit('.',1)[-1].lower() in structured else '可能覆盖'
             if label=='尝试合并':shared.update(chain)
             else:mark(chain,'red')
             hits.append(label+'  '+k+'\n    '+' → '.join(chain))
         detail=[k+'  ·  '+' → '.join(d) for k,d in inner.items() if len(set(d.values()))>1]
         if detail:lines.append('包内同名资源内容不同  '+str(len(detail))+' 项（可能改动不同字段）\n'+'\n'.join(detail[:100]))
-        from ukparams import compare
+        if diffs:from ukparams import compare
         for member,items in diffs.items():
             if len(set(inner[member].values()))<2:continue
             try:
-                changed,count=compare(items)
+                changed,count,samples=compare(items)
                 if changed:
                     mark(changed,'orange')
-                    lines.append(member+'  参数差异 '+str(count)+' 处  '+' → '.join(n for n in names if n in changed))
+                    lines.append(member+'  参数差异 '+str(count)+' 处  '+' → '.join(n for n in names if n in changed)+'\n    '+'\n    '.join(samples))
             except Exception:
+                uncertain.update(n for n,_,_ in items)
                 lines.append('未能比较包内参数  '+member)
         if params:
             req=self.work/'params.json';out=self.work/'params.txt'
@@ -246,7 +259,7 @@ class Session:
             if 'red' not in badges.values():
                 try:
                     live={k:digest(p) if p else None for k,p in sources.items()}
-                    output=layers(self,sources,live,bnps,native,options)
+                    output=layers(self,sources,live,bnps,native,options,names)
                     if not output:raise ValueError('未生成资源')
                     mark(shared|set(special),'yellow')
                     lines.insert(0,'隔离试合并成功，生成 '+str(len(output))+' 项资源。未写入游戏目录。')
@@ -263,7 +276,12 @@ class Session:
         if opaque:
             for n in badges:
                 if badges[n]=='green':badges[n]='unknown'
-        return dict(badges=badges,info='共享资源 '+str(len(hits))+' 项    未解析 '+str(opaque)+' 包\n详情按生效顺序列出，箭头指向高优先级。字段检查覆盖可读的 BNP 参数日志和部分 UKMM 动作、角色参数。专用补丁和 DLL 需另行验证。\n\n'+'\n'.join(lines+hits[:600])+('\n仅展示前 600 项' if len(hits)>600 else ''))
+        stats=Counter(badges.values())
+        headline='阻止或需补丁 %d   ·   参数覆盖 %d   ·   试合并通过 %d   ·   待确认 %d   ·   未发现冲突 %d'%(stats['red'],stats['orange'],stats['yellow'],stats['unknown'],stats['green'])
+        intro=[headline,'优先级从高到低：有底包时底包、SWMM / UKMM、BNP。无底包时附加包按列表从上到下。']
+        if hits:report.append('附加包共享路径 %d 项。试合并仅验证能否生成资源。'%len(hits))
+        return dict(choices=questions,badges=badges,info='\n'.join(intro+report+lines+hits[:600]+(['仅列前 600 条共享路径'] if len(hits)>600 else [])+['范围：当前所选模组与组件。高难组合、专用补丁、DLL 和游戏内行为仍需单独验证。']))
+
 
 def legacy(home,game,old,sources,names,stage):
     import bridge
@@ -277,6 +295,13 @@ def legacy(home,game,old,sources,names,stage):
         from wiiu_three_adapter_v1.adapter import adapt as trio
         def with_trio(*args,previous=fn):return trio(previous,*args)
         fn=with_trio
+    from importlib import import_module
+    for folder,module in [('blue_outfit_patch_v3','blue_outfit'),('blue_outfit_fixed_a2fc8549','blue_outfit'),('wiiu_three_adapter_v1','adapter')]:
+        script=Path(folder)/(module+'.py')
+        if not (home/script).is_file() and (home/'compat_pack'/script).is_file():
+            handler=import_module('compat_pack.'+folder+'.'+module).adapt
+            def wrapped(*args,previous=fn,apply=handler):return apply(previous,*args)
+            fn=wrapped
     return fn(home,game,old,sources,names,stage,False)
 
 
@@ -292,10 +317,10 @@ def cached_layer(session,stage,title,packages,sources,live):
     key=hashlib.sha256(json.dumps(parts).encode()).hexdigest()
     index=root/'index.json'
     if root.parent.is_symlink() or root.parent.is_junction() or root.is_symlink() or root.is_junction():raise ValueError('缓存目录不能是链接')
-    if index.is_file():
+    if index.is_file() and not index.is_symlink() and os.environ.get('SW_REBUILD')!='1':
         try:
             info=json.loads(index.read_bytes())
-            if info['key']==key and info['files']:
+            if isinstance(info,dict) and info['key']==key and isinstance(info.get('files'),dict) and info['files'] and info.get('seal')==hashlib.sha256(json.dumps([key,info['files']],sort_keys=True).encode()).hexdigest():
                 rows={k:path(root,k) for k in info['files'] if k.startswith(('extracted/romfs/','extracted/aoc1/'))}
                 if len(rows)==len(info['files']) and all(sha(p)==info['files'][k] for k,p in rows.items()):
                     return rows
@@ -309,13 +334,68 @@ def cached_layer(session,stage,title,packages,sources,live):
             new=stage/'layer-cache'
             for k,p in merged.items():
                 q=path(new,k);q.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,q)
-            (new/'index.json').write_text(json.dumps(dict(key=key,files={k:sha(p) for k,p in merged.items()})))
+            hashes={k:sha(p) for k,p in merged.items()}
+            seal=hashlib.sha256(json.dumps([key,hashes],sort_keys=True).encode()).hexdigest()
+            (new/'index.json').write_text(json.dumps(dict(key=key,files=hashes,seal=seal)))
             if root.exists():root.rename(stage/'obsolete-cache')
             new.rename(root)
         except OSError:pass
     return merged
 
-def layers(session,sources,live,bnps,native,options):
+def layer_order(bnps,native,special,options,order,base):
+    # Saved plans store add-ons lowest first, so later changes win.
+    known=set(bnps+native)
+    seq=bnps+native if base or order is None else [n for n in order if n in known]
+    if len(seq)!=len(known) or set(seq)!=known:raise ValueError('附加包顺序不完整')
+    split=bool(special)
+    batches=[]
+    for n in seq:
+        title='swmm' if n in native else 'special' if split and n in special else 'bnp'
+        if not batches or title=="special" or title!=batches[-1][0]:batches.append((title,[]))
+        batches[-1][1].append(n)
+    return batches
+
+def protect_base(session,protected,results,sources,live):
+    from engine import digest
+    # Global tables and system packs are reconciled by the dedicated resource
+    # pass. For individual resources prefer the base only where changes collide.
+    jobs=[]
+    for k in sorted(protected.keys() & results.keys()):
+        p=protected[k];q=results[k]
+        if p and k.lower().endswith(('.pack','.ssarc','.srsizetable','.sblarc','/actorinfo.product.sbyml')):continue
+        stock=(session.h/'original' if k in session.old['live'] else session.h.parent)/k
+        baseline=session.old['original'].get(k) if k in session.old['live'] else digest(stock)
+        if p and digest(p)==baseline:continue
+        if p and baseline and k.lower().endswith(('.sbactorpack','.sbyml','.byml','.smubin','.sbeventpack','.sbquestpack','.bgparamlist','.bshop','.bdrop','.brecipe','.sstera')) and live[k]!=digest(p):
+            ident=hashlib.sha256(k.encode()).hexdigest()
+            dest=session.work/('priority-'+ident+stock.suffix)
+            jobs.append(dict(key=k,names=['底包','附加包'],id=ident,inputs=list(map(str,[stock,p,q])),hashes=[baseline,digest(p),live[k]],output=str(dest),choices={}))
+        sources[k]=p;live[k]=digest(p) if p else None
+        del results[k]
+    def merge(items):
+        proc=subprocess.run([session.h/'ModStudio.exe'],input=(json.dumps(['merge',items])+'\n').encode(),capture_output=True,timeout=120,creationflags=subprocess.CREATE_NO_WINDOW,check=True)
+        out=json.loads(proc.stdout)['data']
+        if len(out)!=len(items):raise ValueError('底包优先级校验未完成')
+        return out
+    for start in range(0,len(jobs),48):
+        batch=jobs[start:start+48]
+        for attempt in range(2):
+            if not batch:break
+            retry=[]
+            for job,answer in zip(batch,merge(batch)):
+                if answer['ok']:
+                    k=job['key'];p=Path(job['output'])
+                    if not p.is_file():raise ValueError('未生成合并结果 '+k)
+                    if digest(p)!=live[k]:
+                        sources[k]=results[k]=p;live[k]=digest(p)
+                elif not attempt and answer.get('questions'):
+                    job['choices']={q['id']:0 for q in answer['questions']}
+                    retry.append(job)
+            batch=retry
+
+
+
+def layers(session,sources,live,bnps,native,options,order=None):
     from engine import path,digest
     home=session.h;game=home.parent;old=session.old
     results={}
@@ -323,23 +403,24 @@ def layers(session,sources,live,bnps,native,options):
     for n in bnps:
         hook=adapter(session.lib/n)
         if hook:
-            if not (home/hook).is_file():raise ValueError(n+' 需要先安装对应专用适配补丁')
+            if not has_hook(home,hook):raise ValueError(n+' 需要先安装对应专用适配补丁')
             special.append(n)
     if sum('blue_outfit' in adapter(session.lib/n) for n in special)>1:raise ValueError('蓝色全服装只能选一份')
-    split=bool(special and any(n in options for n in bnps))
-    for title,names in [('bnp',[n for n in bnps if not split or n not in special]),('special',special if split else []),('swmm',native)]:
-        if not names:continue
-        stage=session.work/('layer-'+title);stage.mkdir()
+    protected=dict(sources)
+    batches=layer_order(bnps,native,special,options,order, bool(protected))
+    for index,(title,names) in enumerate(batches):
+        stage=session.work/('layer-%d-%s'%(index,title));stage.mkdir()
         if title=='special' or (title=='bnp' and not any(n in options for n in names)):
             merged=legacy(home,game,old,sources,names,stage)
         else:
             if title=='bnp' and len(names)==29 and (home/'BNP/triple29/profile.json').is_file():
                 raise ValueError('专用适配组合需保留 BNP 默认组件。请将要自选组件的普通 BNP 用「导入 SWMM」导入。')
             packages=[p for n in names for p in session.prepared(n,options)]
-            merged=cached_layer(session,stage,title,packages,sources,live)
+            merged=cached_layer(session,stage,title+str(index),packages,sources,live)
         for k,p in merged.items():
             if k.startswith(('extracted/romfs/logs/','extracted/aoc1/logs/')):continue
             path(game,k);sources[k]=p;live[k]=digest(p);results[k]=p
+    if protected:protect_base(session,protected,results,sources,live)
     return results
 
 def export(session,base,results,target):
@@ -371,15 +452,71 @@ def export(session,base,results,target):
     try:tmp.rename(target)
     finally:tmp.unlink(missing_ok=True)
 
+def diagnose(home,old,lib):
+    import re,datetime
+    lines=['崩溃诊断  ·  只读分析','当前启用  '+(' + '.join(old['names']) or '原版')]
+    if (home/'pending.json').exists():lines.append('上次切换未完成，请先恢复。')
+    summary=old.get('switch_summary')
+    if summary:lines.append('上次切换  核对 {checked} 项，写入 {written} 项，其中还原 {restored} 项，复用字段合并 {reused} 项。'.format(**summary))
+    names=[n for n in old['names'] if Path(n).name==n and n not in ('.','..') and ':' not in n]
+    aliases={}
+    for k in old['live']:aliases.setdefault(Path(k).name.lower(),[]).append(k)
+    crash=re.compile(r'\b(?:exception\s+(?:0x)?[0-9a-f]{8}|access violation|fatal(?: error)?|panic|unhandled exception|assertion failed|out of memory|device_lost|segmentation fault)\b',re.I)
+    issue=re.compile(r'\[(?:error|fatal)\]|failed to (?:load|read|open)|not found|could not load|missing resource|decompress.*fail',re.I)
+    found=False
+    for log in (home.parent/'savagewind.log',home.parent/'savagewind.prev.log',home/'error.txt'):
+        if not log.is_file():continue
+        found=True
+        size=log.stat().st_size
+        with log.open('rb') as f:
+            f.seek(max(0,size-2048*1024));raw=f.read().decode('utf-8-sig','replace').splitlines()
+        lines+=['',log.name+'  ·  '+datetime.datetime.fromtimestamp(log.stat().st_mtime).strftime('%Y-%m-%d %H:%M')]
+        if log.name=='error.txt':
+            lines.extend(['最近一次管理器错误，可能已解决',*raw[-4:]]);continue
+        fatal=[i for i,v in enumerate(raw) if crash.search(v)]
+        errors=[i for i,v in enumerate(raw) if issue.search(v)]
+        if not fatal and not errors:
+            lines.append('日志末段没有匹配到常见异常。');continue
+        lines.append('检测到异常信号' if fatal else '有资源或运行警告，未确认崩溃')
+        if (home/'state.json').exists() and log.stat().st_mtime<(home/'state.json').stat().st_mtime:lines.append('日志早于当前方案，下面仅按当前文件比对。')
+        hits=set()
+        for i in sorted(set(fatal[-2:]+errors[-6:])):
+            lines.append('    '+raw[i][:320])
+            for line in raw[max(0,i-4):i+2]:
+                for leaf in re.findall(r'[\w.-]+[.][a-z0-9_]{2,18}\b',line.lower()):
+                    matches=aliases.get(leaf,[])
+                    for k in matches:
+                        if k.lower().removeprefix('extracted/') in line.lower().replace('\\','/') or len(matches)==1:hits.add(k)
+        if not hits:lines.append('附近没有可对应到已加载资源的路径，不能据此判定具体模组。')
+        for k in sorted(hits)[:18]:
+            if '..' in Path(k).parts or not k.startswith('extracted/') or ':' in k:continue
+            owners=[n for n in names if (lib/n/k).is_file()]
+            lines.append('关联资源  '+k+'  ｜  '+('、'.join(owners) or '可能来自合并层或补丁，无法确认来源'))
+    if not found:lines.append('尚未找到运行日志。')
+    lines+=['','关联仅用于排查。建议保存当前方案，先关闭最近加入的附加包，逐项复测同一场景。']
+    return dict(info='\n'.join(lines))
+
+
 if __name__=='__main__':
     import engine
     home=engine.home
     try:
         request=json.loads(Path(sys.argv[1]).read_text('utf-8-sig'))
+        if request['action']=='diagnose':
+            Path(sys.argv[2]).write_text(json.dumps(diagnose(home,engine.read(engine.state),engine.mods)), 'utf8');sys.exit(0)
         if engine.pending.exists():raise ValueError('请先应用模组恢复中断的切换')
         with tempfile.TemporaryDirectory(dir=home) as t:
             session=Session(home,engine.read(engine.state),engine.mods,Path(t))
             if request['action']=='info':answer=session.inspect(request['name'])
+            elif request['action']=='forecast':
+                selected=list(request['names'])
+                additions=[n for n in request['incoming'] if n not in selected]
+                selected=selected+[n for n in additions if n.lower().endswith('.bnp')]
+                answer=session.audit(selected,request['options'])
+                summary=['导入预测 · 未勾选或应用新包','当前组合  '+(' + '.join(request['names']) or '原版')]
+                for n in additions:
+                    summary.append(n+'  ·  '+{'red':'存在冲突或缺少依赖','orange':'同一参数有不同取值','yellow':'隔离试合并通过','green':'清单未发现冲突','unknown':'信息不足，需核对'}.get(answer['badges'].get(n),'未识别'))
+                answer['info']='\n'.join(summary)+'\n\n'+answer['info']
             else:answer=session.audit(request['names'],request['options'])
             Path(sys.argv[2]).write_text(json.dumps(answer,ensure_ascii=False),'utf8')
     except Exception as e:

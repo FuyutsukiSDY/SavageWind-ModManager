@@ -371,3 +371,38 @@ body.mini .mini-back { display: grid; }
   background: radial-gradient(circle at 50% 45%, #313b44, #1c2329 72%); border: 1px solid var(--line); }
 .opop { display: flex; gap: 10px; align-items: center; }
 .opop .pimg { width: 56px; height: 56px; object-fit: contain; flex: none; }
+
+.managed :is(#open-settings,#play-game,#mini-btn,#share-btn,#open-browser,#quit,#game-play,#game-choose){display:none!important}
+#trip{position:absolute;right:12px;bottom:14px;z-index:940;max-height:calc(100% - 70px);display:flex;flex-direction:column;align-items:flex-end;cursor:auto;color:#efe9d3;font:14px "Microsoft YaHei UI"}
+#trip button,#itBody{background:#13272cf5;color:#f7dfaa;border:1px solid #47615d;border-radius:9px;padding:8px;cursor:pointer}
+#trip button:hover{background:#31545a}#trip button:disabled{opacity:.4}
+#itOpen{order:2;margin-top:6px}#itBody{cursor:auto;width:306px;min-height:0;overflow:auto;box-shadow:0 8px 32px #05101066}
+#itTools:not([hidden]),#itList>div{display:flex;gap:4px;margin-bottom:5px;align-items:center}
+#itTools button,#itList input[type=text]{flex:1;min-width:0}
+#itList input[type=text]{background:#20393e;color:#fff;padding:5px;border:0;border-radius:4px}
+#itList button{padding:4px 7px}#itList{max-height:190px;overflow:auto}
+#itMsg{padding:6px 2px 10px;color:#89decf}#itNote{color:#b1caca;cursor:pointer}
+.tripDot{background:#153739;color:#ffe194;border:2px solid #ffe194;border-radius:50%;text-align:center;line-height:20px;font-weight:bold;box-shadow:0 2px 6px #0009}
+
+
+.managed #browse,.managed #lang-step,.managed #update-step{display:none!important}
+.managed #panel{font-family:"Microsoft YaHei UI",sans-serif}
+
+.managed #summary .big:last-child:nth-child(odd){grid-column:1/-1;flex-direction:row;gap:12px;align-items:baseline}
+.managed #panel .summary{padding:8px 14px;gap:4px 10px}
+.managed #panel .summary b{font-size:16px}
+.managed #panel .legend{scrollbar-color:#475c60 transparent;scrollbar-width:thin}
+.managed #panel .legend h2{letter-spacing:.02em;font-size:13px}
+@media(max-height:620px){
+.managed .panel-head{padding:6px 12px}
+.managed .controls{gap:4px;padding:6px 12px}
+.managed .tabs{margin-top:4px}
+.managed .controls :is(input,select,button){padding-block:4px}
+.managed #panel .summary .big{flex-direction:row;align-items:baseline;gap:4px}
+.managed #panel .summary .big b{font-size:13px;white-space:nowrap}
+.managed #panel .summary .big span{font-size:11px}
+.managed #panel .summary{padding:5px 8px;gap:2px}
+.managed #itList{max-height:120px}
+}
+
+

@@ -35,6 +35,15 @@ def merge(home,game,old,sources,selected,work,native=False,packages=()):
             raise ValueError('参数合并失败：'+proc.stderr.decode('utf8','replace')[-900:])
     from swmm_mod import runner,normalized
     run=runner(home,game,dump,work)
+    # Convert ordinary BNP logs relative to clean stock, then apply their
+    # normalized changes to the projected base. Leave direct AAMP above intact.
+    if selected and not native:
+        from workshop import Session
+        clean=work/'normalization'
+        clean.mkdir()
+        sess=Session(home,old,Path(os.environ.get('SW_CUSTOM_LIBRARY',str(game/'mods'))),clean)
+        packages=[p for n in selected for p in sess.files(n)]+list(packages)
+        selected=[]
     lib=Path(os.environ.get('SW_CUSTOM_LIBRARY',str(game/'mods')))
     for name in selected:
         if Path(name).name!=name:raise ValueError('无效文件名')

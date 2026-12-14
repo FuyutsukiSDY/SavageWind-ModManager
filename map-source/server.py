@@ -616,17 +616,30 @@ class LiveGame:
 
 # ---------------------------------------------------------------- state
 
+EMBED = os.getenv('SW_MANAGER_TOKEN')
+ROUTE = DATA / 'itinerary.json'
+
+def itinerary(data):
+    if not isinstance(data,list) or len(data)>150:
+        raise ValueError('最多保存 150 个标记')
+    for pin in data:
+        if not isinstance(pin,dict) or set(pin)!={'x','z','name','on'} or not isinstance(pin['name'],str) or not 1<=len(pin['name'])<=32 or type(pin['on'])!=bool or not all(type(pin[k])==int and abs(pin[k])<=6000 for k in ('x','z')):
+            raise ValueError('标记无效')
+    return data
+
 class State:
     def __init__(self, save_override=None):
         self.lock = threading.Lock()
         self.cfg = load_config()
+        if EMBED:
+            self.cfg['install_dir'] = os.environ['BOTW_DIR']
         self.save_override = save_override
         self.install = None
         self.save_dir = None
         self.map_data = self.quests = self.outfits = None
         self.cache = {}
         self.job = {'running': False, 'progress': 0.0, 'message': '', 'error': None, 'done': False}
-        port = self.cfg.get('savagewind_control_port', LIVE_PORT)
+        port = int(os.environ['SW_MANAGER_PORT']) if EMBED else self.cfg.get('savagewind_control_port', LIVE_PORT)
         self.live = LiveGame(port if isinstance(port, int) and 0 < port < 65536 else LIVE_PORT)
         self.reload()
 
@@ -1183,11 +1196,13 @@ def make_handler(state, server_ref, remote=False):
                                     'job': {'running': state.job['running']},
                                     'lang': {'effective': state.effective_lang()}})
                 elif p == '/api/i18n':   # the page's own words, in the language of the game text
-                    self.send_json(ui_strings(state.effective_lang()))
+                    self.send_json(ui_strings('CNzh' if EMBED else state.effective_lang()))
                 elif remote and p == '/api/prefs':   # a phone keeps its own view settings
                     self.send_json({})
+                elif EMBED and not remote and p == '/api/itinerary':
+                    self.send_json(itinerary(json.loads(ROUTE.read_bytes())) if ROUTE.exists() else [])
                 elif p == '/api/ping':
-                    self.send_json({'app': APP_ID, 'version': VERSION, 'mode': Ui.mode, 'remote': remote})
+                    self.send_json({'manager': EMBED, 'app': APP_ID, 'version': VERSION, 'mode': Ui.mode, 'remote': remote})
                 elif p == '/api/lan':
                     self.send_json(Lan.status())
                 elif p == '/api/update':
@@ -1258,7 +1273,17 @@ def make_handler(state, server_ref, remote=False):
                 return
             p = urlparse(self.path).path
             try:
-                if p == '/api/setup/browse':
+                if EMBED and p == '/api/itinerary':
+                    with state.lock:
+                        tmp = ROUTE.with_suffix('.json.tmp')
+                        tmp.write_text(json.dumps(itinerary(body), ensure_ascii=False), encoding='utf8')
+                        os.replace(tmp, ROUTE)
+                    self.send_json({'ok':True})
+                elif EMBED and p == '/api/setup/apply':
+                    self.send_json({'ok':True,'info':state.start_setup(os.environ['BOTW_DIR'])})
+                elif EMBED and p != '/api/prefs' and not (p=='/api/quit' and self.headers.get('X-Manager-Key')==EMBED and not state.job['running']): 
+                    self.send_json({'error':'managed'},403)
+                elif p == '/api/setup/browse':
                     start = body.get('initial') or (state.install or {}).get('path')
                     chosen = pick_folder(start)
                     self.send_json({'path': chosen, 'info': inspect(chosen) if chosen else None})
@@ -1404,7 +1429,7 @@ def main():
 
     browse_host = 'localhost' if args.host in ('127.0.0.1', '0.0.0.0') else args.host
     srv = None
-    for port in range(args.port, args.port + 10):
+    for port in range(args.port, args.port + (1 if EMBED else 10)):
         if already_running('127.0.0.1', port):   # second launch: bring the running app to the front
             print(f'Already running on {port}')
             if not args.no_browser:
@@ -1426,16 +1451,30 @@ def main():
         print(PORTABLE_NOTE)
     print(f'Data folder: {DATA}' + (' (portable)' if PORTABLE else ''))
     print(f'Install: {(state.install or {}).get("path")}  ready={state.ready()}')
-    if state.ready() and state.needs_game_build():
+    if EMBED and not state.ready() and (state.install or {}).get('ok'):
+        state.start_setup(state.cfg['install_dir'])
+    elif state.ready() and state.needs_game_build():
         print('Map not built from the game files yet: updating in the background')
         state.start_upgrade()
     elif state.ready() and state.needs_icons():
         threading.Thread(target=state.build_icons, daemon=True).start()
     Ui.url = url
     Lan.port = port
-    if state.cfg.get('lan') and args.host == '127.0.0.1':
+    if not EMBED and state.cfg.get('lan') and args.host == '127.0.0.1':
         Lan.start(state)
-    Updates.start(state)
+    if not EMBED:
+        Updates.start(state)
+    else:
+        def watch():
+            import ctypes
+            k = ctypes.WinDLL('kernel32')
+            k.OpenProcess.restype = ctypes.c_void_p
+            parent = ctypes.c_void_p(k.OpenProcess(0x100000, 0, int(os.environ['SW_MANAGER_PARENT'])))
+            if parent:
+                k.WaitForSingleObject(parent, -1)
+                k.CloseHandle(parent)
+            srv.shutdown()
+        threading.Thread(target=watch,daemon=True).start()
     print(f'Serving {url}', flush=True)
     if args.no_browser:
         serve(srv)
